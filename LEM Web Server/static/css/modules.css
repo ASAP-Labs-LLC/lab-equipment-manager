@@ -261,3 +261,45 @@
     .wm-grid, .wm-foot { padding-left: 16px; padding-right: 16px; }
 }
 body.wall-open { overflow: hidden; }
+
+/* ── the record's head: the photo beside the name, the four details ───── */
+.page-head.rec-hero { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--s5) 28px; }
+.rec-photo-col { flex: none; width: 220px; display: flex; flex-direction: column; gap: 6px; }
+/* seamless, as on the module: no box, no border, never cropped */
+.rec-photo { position: relative; width: 220px; height: 180px; display: grid; place-items: center; overflow: hidden; }
+.rec-photo img { position: absolute; inset: 0; margin: auto; width: 90%; height: 90%; object-fit: contain; user-select: none; }
+.rec-photo.empty { border: 1px dashed var(--border); border-radius: 12px; }
+.rec-nophoto { padding: 0 var(--s3); text-align: center; font-size: var(--fs-sm); color: var(--text-muted); }
+.rec-credit { margin: 0; font-size: 11.5px; line-height: 1.35; overflow-wrap: anywhere; }
+.rec-credit[hidden] { display: none; }
+.rec-photo-acts { display: flex; flex-wrap: wrap; gap: 4px; margin-left: -8px; }
+.rec-head-main { flex: 1 1 360px; min-width: 0; display: grid; gap: var(--s2); align-content: start; }
+.rec-equip {
+    display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s3) var(--s4);
+    margin-top: var(--s2); padding-top: var(--s3); border-top: 1px solid var(--border-light);
+}
+.rec-equip-list { flex: 1 1 420px; min-width: 0; margin: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s3) var(--s4); }
+.rec-equip-item { min-width: 0; }
+.rec-equip-item dt { font-size: 12.5px; color: var(--text-muted); }
+.rec-equip-item dd { margin: 4px 0 0; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.rec-equip-item dd.none {
+    display: inline-block; padding: 2px 9px; border-radius: 8px; border: 1px dashed var(--border-strong);
+    font-size: 13px; color: var(--text-muted);
+}
+@media (max-width: 699px) {
+    .rec-photo-col { width: 100%; }
+    .rec-photo { width: 100%; height: 200px; }
+    .rec-equip-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* ── QC › Checks: the instrument's photo beside its name ──────────────── */
+.tbl.qx .q-photo {
+    display: inline-block; vertical-align: middle; position: relative; overflow: hidden;
+    width: 40px; height: 40px; margin: -6px 10px -6px 0;
+}
+.tbl.qx .q-photo img { position: absolute; inset: 0; margin: auto; width: 92%; height: 92%; object-fit: contain; }
+.tbl.qx .q-inst { display: inline-block; vertical-align: middle; }
+.tbl.qx:has(.q-photo img) .c-inst { white-space: nowrap; }
+.tbl.qx:not(:has(.q-photo img)) .q-photo { display: none; }
+/* a phone draws each check as a card; the photo would crowd the name */
+@media (max-width: 699px) { .tbl.qx .q-photo { display: none; } }

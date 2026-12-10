@@ -92,8 +92,13 @@
             // the provisional control finding: a caption, never a verdict
             r.control ? h('span', { className: 'sub ctl', 'data-testid': 'q-control' }, h('b', { text: 'Control ' }), r.control.words) : null);
         const tr = h('tr', { className: 'qxrow' + (v.key === 'none' ? ' is-past' : ''), 'data-uid': r.uid, 'data-testid': 'q-row' },
-            h('td', { className: 'c-inst' }, h('a', { className: 'iname', href: r.href, text: r.title }),
-                h('span', { className: 'fold-std sub', text: std ? std.name : '' })),
+            h('td', { className: 'c-inst' },
+                // its photo beside its name (v5); seamless, never cropped
+                // (an empty slot keeps the names in line; hidden when no row has one)
+                h('span', { className: 'q-photo', 'aria-hidden': 'true' },
+                    r.photo ? h('img', { src: r.photo, alt: '', decoding: 'async', loading: 'lazy', draggable: 'false' }) : null),
+                h('span', { className: 'q-inst' }, h('a', { className: 'iname', href: r.href, text: r.title }),
+                    h('span', { className: 'fold-std sub', text: std ? std.name : '' }))),
             h('td', { className: 'c-check' }, h('span', { className: 'ck', text: r.check }), r.method ? h('span', { className: 'sub', text: r.method }) : null,
                 h('span', { className: 'fold-band' }, h('span', { className: 'fold-last', text: 'Last ' + last + (r.at ? ' · ' + R.stamp(r.at, undefined, true) : '') }), bandCell(r), track(r))),
             // the standard by name; its Lab ID is on its page, said once

@@ -8759,6 +8759,11 @@ def create_app(gateway, labcore_gateway=None,
             rows, missing = _wall_qc_rows()
             out = ui_quality.latest(merged, href=_record_href, library=_snapshot_library(),
                                     rows=rows, missing=missing)
+            # each row's photo beside its name (v5), from the profiles held
+            # in memory: the QC page's poll still reads nothing
+            held = profile_store.peek()
+            for r in out.get("rows") or []:
+                r["photo"] = equipment_profile.public_from(r.get("uid") or "", held)["photo"]
         out["built_at"] = snap.get("built_at") if snap.get("ready") else None
         out["stale"] = bool(snap.get("stale")) if snap.get("ready") else None
         return out

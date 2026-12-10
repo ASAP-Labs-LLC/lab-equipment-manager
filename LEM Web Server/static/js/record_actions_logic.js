@@ -195,6 +195,35 @@
         return '';
     }
 
+    // ── the photo and the equipment details (v5) ─────────────────────────
+    // equipment_profile's limits, said before anything is sent: 8 MB, and
+    // the three types it sniffs (the bytes decide there; the name here only
+    // spares a round trip for an obvious HEIC or PDF).
+    const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
+    const MAX_FIELD_CHARS = 80;
+    function photoProblem(file) {
+        if (!file) return 'Choose a photo.';
+        if (!file.size) return 'That file is empty.';
+        if (!/\.(png|jpe?g|webp)$/i.test(String(file.name || ''))) return 'Only PNG, JPEG or WebP photos can be shown. Save it as one of those first.';
+        if (file.size > MAX_PHOTO_BYTES) return 'That photo is over 8 MB, the most one can be.';
+        return '';
+    }
+    const DETAIL_WORDS = [['manufacturer', 'The manufacturer'], ['model', 'The model'], ['serial_number', 'The serial number']];
+    function detailsProblem(d) {
+        for (const [k, words] of DETAIL_WORDS) {
+            if (clean((d || {})[k]).length > MAX_FIELD_CHARS) return words + ' is longer than ' + MAX_FIELD_CHARS + ' characters.';
+        }
+        return '';
+    }
+    /** The record's equipment row, in the whiteboard's order. */
+    function equipmentRow(title, p) {
+        const q = p || {};
+        const cell = (label, v) => { const t = clean(v); return { label, value: t || 'Not recorded', none: !t }; };
+        return [cell('Equipment name', title), cell('Manufacturer', q.manufacturer),
+                cell('Model', q.model), cell('Serial number', q.serial_number)];
+    }
+    function photoAct(photo) { return photo ? 'Replace photo…' : 'Add a photo…'; }
+
     // ── remove (§3.1 #9) ───────────────────────────────────────────────────
     function removeProblem(typed, title, needPassword, password) {
         if (clean(typed) !== clean(title)) return 'Type the name exactly as it is shown: ' + clean(title) + '.';
@@ -223,6 +252,7 @@
         offsetText, correctionProblem, correctionNumber, historyLabel,
         actionSteps, stepButton, stateWord, stepProblem, stepRequest, STEP_TAB, STEP_GO, STEP_TOAST,
         sizeText, uploadProblem, removeProblem, toast, whoWhen,
+        photoProblem, detailsProblem, equipmentRow, photoAct,
     };
     root.LEMRecordActions = api;
     if (typeof module !== 'undefined' && module && module.exports) module.exports = api;

@@ -149,6 +149,37 @@ check('a file the store refuses is refused before uploading',
   ['Choose a file.', 'That file is empty.', 'Only PDF, PNG or JPEG files are kept here.',
    'That file is over 25 MB, the most one document can be.', '']);
 
+// ── the photo and the equipment details (v5) ──────────────────────────────
+// The same rule as a document: what the store would refuse is a sentence in
+// the sheet before any bytes are sent (8 MB; PNG, JPEG or WebP, which is what
+// equipment_profile sniffs; a .jpg named .JPEG is still a photo).
+check('a photo the store refuses is refused before uploading',
+  [A.photoProblem(null), A.photoProblem({ name: 'gc.png', size: 0 }), A.photoProblem({ name: 'gc.heic', size: 10 }),
+   A.photoProblem({ name: 'gc.png', size: 9 * 1024 * 1024 }), A.photoProblem({ name: 'GC.JPEG', size: 10 }),
+   A.photoProblem({ name: 'cut.webp', size: 10 })],
+  ['Choose a photo.', 'That file is empty.', 'Only PNG, JPEG or WebP photos can be shown. Save it as one of those first.',
+   'That photo is over 8 MB, the most one can be.', '', '']);
+// each detail is at most 80 characters (equipment_profile.MAX_FIELD_CHARS), said
+// by name; blank is allowed (it clears the field)
+check('details longer than the store keeps are refused by name',
+  [A.detailsProblem({ manufacturer: 'Agilent', model: '6890', serial_number: '' }),
+   A.detailsProblem({ manufacturer: 'x'.repeat(81), model: '', serial_number: '' }),
+   A.detailsProblem({ manufacturer: '', model: '', serial_number: 'y'.repeat(81) })],
+  ['', 'The manufacturer is longer than 80 characters.', 'The serial number is longer than 80 characters.']);
+// the record's equipment row: the four the whiteboard named, in its order; a
+// blank one is said, never an empty cell that reads as a fault
+check('the equipment row names all four, and says what is not recorded',
+  A.equipmentRow('Auto Grabner', { manufacturer: 'Grabner', model: 'MINIFLASH FP Vision', serial_number: '12-345-6789' }),
+  [{ label: 'Equipment name', value: 'Auto Grabner', none: false },
+   { label: 'Manufacturer', value: 'Grabner', none: false },
+   { label: 'Model', value: 'MINIFLASH FP Vision', none: false },
+   { label: 'Serial number', value: '12-345-6789', none: false }]);
+check('a blank detail reads Not recorded',
+  A.equipmentRow('GC-1', { manufacturer: ' ', model: null }).map(r => [r.value, r.none]),
+  [['GC-1', false], ['Not recorded', true], ['Not recorded', true], ['Not recorded', true]]);
+check('the photo button says add or replace', [A.photoAct(null), A.photoAct('/instruments/gc-1/photo?v=1')],
+  ['Add a photo…', 'Replace photo…']);
+
 // ── remove ──────────────────────────────────────────────────────────────────
 check('remove wants the exact name, and a password unless unlocked',
   [A.removeProblem('GC 1', 'GC-1', true, 'x'), A.removeProblem(' GC-1 ', 'GC-1', true, ''),

@@ -26,7 +26,7 @@
         return n;
     }
     const unit = (u) => (u === 'C' ? '°C' : u === 'F' ? '°F' : (u || ''));
-    const pct = (x) => x.toFixed(2) + '%';
+    const pct = (x) => (Math.round(x * 100) / 100) + '%';   // a CSS position, not a reading
 
     /** Kept for the map's callers: where a value sits on the old 25% scale. */
     function place(v, lo, hi) {

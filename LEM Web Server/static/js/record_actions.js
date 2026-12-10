@@ -426,6 +426,82 @@
         });
     }
 
+    // ── the photo and the equipment details (v5) ──────────────────────────
+    // In the head, not a section: the photo beside the name, the four
+    // details under the meta line. Both are LEM's own (equipment_profile),
+    // and the save's answer carries the new profile and photo, so the head
+    // repaints from it at once (the snapshot does not hold them).
+    function drawProfile() {
+        const d = data();
+        const photo = d.photo || null;
+        const p = d.profile || {};
+        const box = $('rec-photo');
+        const have = box.querySelector('img');
+        if (photo) {
+            if (!have || have.getAttribute('src') !== photo) {
+                const img = h('img', { src: photo, alt: 'Photo of ' + d.title, decoding: 'async', draggable: 'false' });
+                img.addEventListener('error', () => { box.classList.add('empty'); box.replaceChildren(h('span', { className: 'rec-nophoto', text: 'The photo could not be loaded' })); });
+                box.replaceChildren(img);
+            }
+            box.classList.remove('empty');
+        } else if (have || !box.querySelector('.rec-nophoto')) {
+            box.classList.add('empty');
+            box.replaceChildren(h('span', { className: 'rec-nophoto', text: 'No photo yet' }));
+        }
+        const credit = $('rec-credit');
+        credit.textContent = photo ? (p.credit || '') : '';
+        credit.hidden = !(photo && p.credit);
+        $('photo-open').textContent = A.photoAct(photo);
+        $('photo-remove').hidden = !photo;
+        $('rec-equip').replaceChildren(...A.equipmentRow(d.title, p).map(c => h('div', { className: 'rec-equip-item' },
+            h('dt', { text: c.label }),
+            h('dd', { className: c.none ? 'none' : null, text: c.value }))));
+    }
+    function takeProfile(b) {
+        // the save's answer is the instrument's profile now
+        if (b && b.profile) { const d = data(); d.profile = b.profile; d.photo = b.photo || null; drawProfile(); }
+    }
+    function openPhoto() {
+        $('photo-file').value = '';
+        $('photo-credit').value = (data().profile || {}).credit || '';
+        errOff('photo-err');
+        $('photo-title').textContent = (data().photo ? 'Replace the photo of ' : 'Add a photo of ') + data().title;
+        P.openSheet('photo-sheet');
+        $('photo-file').focus();
+    }
+    const pickedPhoto = () => ($('photo-file').files || [])[0] || null;
+    P.submit($('photo-form'), $('photo-err'), $('photo-go'), {
+        check: () => A.photoProblem(pickedPhoto()),
+        url: () => '/api/ui/instruments/' + enc(uid) + '/photo',
+        form: () => { const f = new FormData(); f.append('photo', pickedPhoto()); f.append('credit', $('photo-credit').value.trim()); return f; },
+    }, (b) => { takeProfile(b); say('Photo saved'); });
+    function removePhoto() {
+        confirmSheet({
+            title: 'Remove the photo of ' + data().title,
+            why: 'The module and this record show "No photo yet" until another is added. The removal is written to its log.',
+            go: 'Remove it',
+            url: '/api/ui/instruments/' + enc(uid) + '/photo', method: 'DELETE',
+            toast: 'Photo removed', after: (b) => takeProfile(b),
+        });
+    }
+    function openDetails() {
+        const p = data().profile || {};
+        $('details-make').value = p.manufacturer || '';
+        $('details-model').value = p.model || '';
+        $('details-serial').value = p.serial_number || '';
+        errOff('details-err');
+        $('details-title').textContent = 'Details of ' + data().title;
+        P.openSheet('details-sheet');
+        $('details-make').focus();
+    }
+    const detailFields = () => ({ manufacturer: $('details-make').value.trim(), model: $('details-model').value.trim(),
+                                  serial_number: $('details-serial').value.trim() });
+    P.submit($('details-form'), $('details-err'), $('details-go'), {
+        check: () => A.detailsProblem(detailFields()),
+        url: () => '/api/ui/instruments/' + enc(uid) + '/profile',
+        body: detailFields,
+    }, (b) => { takeProfile(b); say('Details saved'); });
+
     // ── Placement ─────────────────────────────────────────────────────────
     function drawPlacement() {
         const p = data().placement;
@@ -491,7 +567,7 @@
         method: () => cfg.method || 'POST',
         body: () => (cfg.body ? cfg.body($('confirm-reason').value.trim()) : undefined),
         section: () => cfg.section || '',
-    }, () => { say(cfg.toast); if (cfg.after) cfg.after(); });
+    }, (b) => { say(cfg.toast); if (cfg.after) cfg.after(b); });
 
     // ── Remove (typed name, password: the admin unlock) ───────────────────
     // The password is kept in this tab for 15 minutes in a closure (never
@@ -560,6 +636,7 @@
 
     // ── one page, many sections ───────────────────────────────────────────
     function render() {
+        drawProfile();
         drawMaintenance();
         drawPlacement();
         // the section reads redraw from their own answers; a refreshed
@@ -582,6 +659,9 @@
             level: openLevel,
             reset: resetPosition,
             remove: openRemove,
+            photo: openPhoto,
+            'photo-remove': removePhoto,
+            details: openDetails,
         },
     });
     for (const name of ['corrections', 'actions', 'documents', 'history']) load(name);

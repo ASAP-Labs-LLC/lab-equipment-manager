@@ -244,3 +244,18 @@ class TestThePayload:
                                                     "serial_number": "", "credit": ""},
                                         "photo": None}
         assert list((tmp_path / "photos").iterdir()) == []
+
+
+class TestTheQcPage:
+    """QC › Checks shows each instrument's photo beside its name (spec §5),
+    from the same in-memory profiles: its poll still reads nothing."""
+
+    def test_each_row_carries_its_instruments_photo(self, seeded):
+        app, _ = seeded
+        url = upload(signed_in(app), "gc-1").get_json()["photo"]
+        body = app.test_client().get("/api/ui/quality").get_json()
+        rows = body["rows"]
+        assert rows, "the demo floor has QC rows"
+        for r in rows:
+            assert "photo" in r
+            assert r["photo"] == (url if r["uid"] == "gc-1" else None)
