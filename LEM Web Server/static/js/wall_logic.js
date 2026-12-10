@@ -44,6 +44,8 @@
     }
     const SAFE_KEY = /^[A-Za-z0-9_-]{1,64}$/;
     const WALLS = ['floor', 'qc'];
+    // ?show= may also name the modules wall (v5); the default stays the two
+    const SHOWABLE = WALLS.concat(['modules']);
 
     // ── time ─────────────────────────────────────────────────────────────
     const _fmts = {};
@@ -136,7 +138,7 @@
         try { p = new URLSearchParams(search || ''); } catch (_e) { p = new URLSearchParams(''); }
         const theme = ['dark', 'light'].includes(p.get('theme')) ? p.get('theme') : '';
         const lv = p.get('level') || '';
-        const show = String(p.get('show') || '').split(',').map(s => s.trim()).filter(s => WALLS.includes(s));
+        const show = String(p.get('show') || '').split(',').map(s => s.trim()).filter(s => SHOWABLE.includes(s));
         const every = parseInt(p.get('every'), 10);
         const dwell = parseInt(p.get('dwell'), 10);
         return {

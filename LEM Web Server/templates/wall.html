@@ -3,10 +3,15 @@
     after the other (wall.js). Both first paints are here, so a switch
     draws at once; the same stale rule holds on each. -#}
 {% block title %}Wall{% endblock %}
-{% block content %}{% include "_wall_floor_view.html" %}{% include "_wall_qc_view.html" %}{% endblock %}
+{% block content %}{% include "_wall_floor_view.html" %}{% include "_wall_qc_view.html" %}{% if modules %}{% set overlay = False %}{% include "_wall_modules_view.html" %}{% endif %}{% endblock %}
 {% block scripts %}
   <script src="/static/js/plan.js?v={{ v('js/plan.js') }}"></script>
   <script src="/static/js/wall_floor.js?v={{ v('js/wall_floor.js') }}"></script>
   <script src="/static/js/wall_qc.js?v={{ v('js/wall_qc.js') }}"></script>
+  {%- if modules %}
+  <script src="/static/js/modules.js?v={{ v('js/modules.js') }}"></script>
+  <script src="/static/js/checkcard.js?v={{ v('js/checkcard.js') }}"></script>
+  <script src="/static/js/wall_modules.js?v={{ v('js/wall_modules.js') }}"></script>
+  {%- endif %}
   <script src="/static/js/wall.js?v={{ v('js/wall.js') }}"></script>
 {% endblock %}

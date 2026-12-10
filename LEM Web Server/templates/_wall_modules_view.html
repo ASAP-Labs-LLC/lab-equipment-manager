@@ -1,0 +1,34 @@
+{#- The modules wall (LEM v5): every instrument as a module, all on one
+    screen, scaled to fit it (modules.js fitGrid). /wall opens it on a TV;
+    Fullscreen on Instruments opens the same view over the page (`overlay`).
+    Server-rendered head from ui_wall.floor, so a TV says something true
+    before its scripts run; wall_modules.js draws the modules and keeps it
+    live. `wdata` is _wall_floor_payload(); `w` its wall words. Nothing here
+    can change the lab: no gated control, nothing that POSTs. -#}
+{%- set w = wdata.wall %}
+{%- set hx = 'h2' if overlay else 'h1' %}
+<section class="wall-view wall-mods{% if overlay %} is-overlay{% endif %}" id="view-modules" data-view="modules" aria-labelledby="wm-headline"{% if overlay %} hidden role="dialog" aria-modal="true"{% endif %} data-testid="wall-modules-view">
+  <header class="wm-head">
+    {% include "_wall_mark.html" %}
+    <div class="wm-headline">
+      <{{ hx }} class="wm-title" id="wm-headline"><span class="glyph {{ {'stop': 'error', 'ok': 'final', 'warn': 'half'}.get(w.tone, 'dashed') }}" id="wm-tone" aria-hidden="true"></span><span id="wm-headline-text">{{ w.headline }}</span></{{ hx }}>
+      <p class="wm-sub" id="wm-sub">{{ w.sub }}</p>
+    </div>
+    <ul class="wm-counts" id="wm-counts" aria-label="Instruments by state"{% if not w.counts %} hidden{% endif %}>
+      {%- for c in w.counts or [] %}
+      <li class="wc s-{{ c.state }}"><b class="wc-n">{{ c.n }}</b><span class="wc-w">{{ c.word }}</span></li>
+      {%- endfor %}
+    </ul>
+    <span class="wm-clock" id="wm-clock" aria-label="The lab's time"></span>
+    {%- if overlay %}
+    <button type="button" class="btn wm-exit" id="wm-exit" data-testid="wall-exit">Exit fullscreen</button>
+    {%- endif %}
+  </header>
+  <div class="wm-grid" id="wm-grid" data-testid="wall-modules"></div>
+  <p class="wall-empty" id="wm-empty"{% if w.counts %} hidden{% endif %}>{% if not w.counts %}{{ w.sub }}{% endif %}</p>
+  <footer class="wm-foot">
+    <span class="wm-live" role="status"><span class="live-dot" id="wm-dot" data-state="fresh" aria-hidden="true"></span><span id="wm-live">Live</span></span>
+    <span id="wm-fleet">{% if w.benches %}{{ w.benches.checking_in }} of {{ w.benches.total }} benches checking in{% endif %}</span>
+  </footer>
+  <script type="application/json" id="wall-modules-data">{{ wdata|json_island }}</script>
+</section>

@@ -1,0 +1,11 @@
+{% extends "_wall.html" %}
+{#- /wall (LEM v5): the modules wall, every instrument on one screen.
+    /wall?show=floor,qc keeps the alternating floor and QC walls. -#}
+{% block title %}Instruments{% endblock %}
+{% block content %}{% include "_wall_modules_view.html" %}{% endblock %}
+{% block scripts %}
+  <script src="/static/js/modules.js?v={{ v('js/modules.js') }}"></script>
+  <script src="/static/js/checkcard.js?v={{ v('js/checkcard.js') }}"></script>
+  <script src="/static/js/wall_modules.js?v={{ v('js/wall_modules.js') }}"></script>
+  <script src="/static/js/wall.js?v={{ v('js/wall.js') }}"></script>
+{% endblock %}

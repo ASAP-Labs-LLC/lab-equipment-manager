@@ -123,6 +123,7 @@ check('a pinned TV', W.parseKiosk('?theme=dark&level=ee1ce78a6d79&rotate=0'),
 check('junk is ignored', W.parseKiosk('?theme=neon&level=<script>&rotate=maybe&show=x,y&every=abc&dwell=soon&whole=yes'),
       { theme: '', level: '', rotate: true, show: ['floor', 'qc'], every: 60, dwell: 20, whole: false });
 check('show one wall', W.parseKiosk('?show=qc').show, ['qc']);
+check('show the modules wall among them (v5)', W.parseKiosk('?show=modules,qc').show, ['modules', 'qc']);
 check('every is held to 15..600 s', [W.parseKiosk('?every=2').every, W.parseKiosk('?every=9999').every], [15, 600]);
 
 // ── levels are pages (2026-10-07) ─────────────────────────────────────────

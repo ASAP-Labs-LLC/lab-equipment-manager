@@ -1,0 +1,263 @@
+/* modules.css: the instrument module, its check card, and the Fullscreen
+   wall (LEM v5, Ryan's whiteboard, 2026-12-10).
+
+   Status is SOLID (Ryan: tints "fade into the background"): green, yellow
+   and red fills with dark text, the same in both themes, so a pill or a box
+   reads from across the room. No data stays grey; nothing set up is dashed.
+
+   Every size in a module is in em off the module's own font-size, so the
+   wall scales a module by setting one number (--mod-s) and nothing inside
+   it can drift out of proportion. The layout is the same on the list and
+   on the wall: photo on the left, the QC / PM / CAL boxes stacked on its
+   right (Ryan, 2026-12-10: "the verdict ... still on the right stacked"). */
+
+:root {
+    --sol-good: #22c55e;
+    --sol-warn: #facc15;
+    --sol-bad:  #ef4444;
+    --sol-ink:  #0d0d0d;
+    --sol-muted-bg: #d4d4d8;
+    --sol-muted-fg: #27272a;
+}
+:root[data-theme="dark"] {
+    --sol-muted-bg: #333333;
+    --sol-muted-fg: #e5e5e5;
+}
+
+/* ── the list: groups of modules, worst first ───────────────────────── */
+/* the modules take the window, as the map does, not the 1240px reading
+   width: a 1920 desk shows four across instead of three and a third empty */
+.content.inst-home { max-width: none; }
+.mod-hint[hidden] { display: none; }
+@media (hover: none) { .mod-hint { display: none; } }
+.modlist { display: grid; gap: var(--s5); padding: var(--s2) 0 var(--s3); }
+/* inside the list's card the modules keep the chips' inset, not the
+   table's edge-to-edge rows */
+.table-card .modlist { padding: var(--s2) var(--s4) var(--s4); }
+.modlist[hidden] { display: none; }
+.mgroup-h { display: flex; align-items: center; gap: 10px; margin: 0 0 var(--s3); font-size: 15px; font-weight: 600; }
+.mgroup-h .mgroup-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--text-muted); }
+.mgroup.s-not_ok .mgroup-dot { background: var(--sol-bad); }
+.mgroup.s-ok_but .mgroup-dot { background: var(--sol-warn); }
+.mgroup.s-ok .mgroup-dot { background: var(--sol-good); }
+.mgroup-h .mgroup-n { color: var(--text-muted); font-weight: 400; }
+.mgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 14px; }
+
+/* ── the module ──────────────────────────────────────────────────────── */
+.mod {
+    --mod-c: var(--border-strong);
+    position: relative; box-sizing: border-box; min-width: 0;
+    display: flex; flex-direction: column; gap: 1em;
+    padding: 1.143em 1.286em 1em; font-size: 14px;
+    background: var(--bg-card); color: var(--text);
+    border: 2px solid var(--mod-c); border-radius: 1em;
+    cursor: pointer; transition: border-color var(--t-fast) var(--ease-std);
+}
+.mod.s-ok { --mod-c: var(--sol-good); }
+.mod.s-ok_but { --mod-c: var(--sol-warn); box-shadow: inset 0 0.357em 0 var(--mod-c); }
+.mod.s-not_ok { --mod-c: var(--sol-bad); box-shadow: inset 0 0.357em 0 var(--mod-c); }
+.mod.s-cant_tell, .mod.s-no_qc { border: 1px dashed var(--border-strong); padding: calc(1.143em + 1px) calc(1.286em + 1px) calc(1em + 1px); }
+.mod:hover, .mod.cc-open { border-color: color-mix(in srgb, var(--mod-c) 80%, var(--text)); }
+.mod.cc-pinned { outline: 2px solid var(--text); outline-offset: 2px; }
+.mod:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.mod-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.714em; min-width: 0; }
+.mod-id { display: flex; flex-direction: column; gap: 0.214em; min-width: 0; }
+.mod-name {
+    font-size: 1.357em; font-weight: 650; letter-spacing: -0.01em; line-height: 1.2;
+    color: var(--text); text-decoration: none; overflow-wrap: anywhere;
+}
+.mod-name:hover { text-decoration: underline; }
+.mod-make { display: flex; flex-wrap: wrap; column-gap: 0.8em; font-size: 0.893em; color: var(--text-muted); }
+.mod-serial.none { color: var(--text-subtle); }
+:root[data-theme="dark"] .mod-serial.none { color: #8a8a8a; }
+.mod-pills { display: flex; flex-direction: column; align-items: flex-end; gap: 0.286em; flex: none; }
+.mod-pill {
+    display: inline-flex; align-items: center; gap: 0.5em; white-space: nowrap;
+    padding: 0.333em 0.833em; border-radius: 999px; font-size: 0.857em; font-weight: 600;
+    background: var(--sol-muted-bg); color: var(--sol-muted-fg);
+}
+.mod-pill i { width: 0.583em; height: 0.583em; border-radius: 50%; background: currentColor; }
+.mod-pill.s-ok { background: var(--sol-good); color: var(--sol-ink); }
+.mod-pill.s-ok_but { background: var(--sol-warn); color: var(--sol-ink); }
+.mod-pill.s-not_ok { background: var(--sol-bad); color: var(--sol-ink); }
+.mod-pill.s-off_line { background: transparent; color: var(--text); border: 1.5px solid var(--text); }
+.mod-pill.s-off_line i { border-radius: 1px; transform: rotate(45deg); }
+
+.mod-body { display: flex; align-items: center; gap: 1.143em; min-height: 0; }
+/* the photo sits straight on the card: no box, no border, never cropped */
+.mod-photo {
+    position: relative; flex: none; width: 8.43em; height: 8.43em;
+    display: grid; place-items: center; overflow: hidden; background: transparent;
+}
+.mod-photo img {
+    position: absolute; inset: 0; margin: auto; width: 84%; height: 84%;
+    object-fit: contain; user-select: none;
+}
+.mod-nophoto { padding: 0.5em; font-size: 0.786em; text-align: center; color: var(--text-muted); overflow-wrap: anywhere; }
+.mod-photo.empty { border: 1px dashed var(--border); border-radius: 0.714em; }
+
+.mod-boxes { flex: 1; min-width: 0; margin: 0; display: grid; row-gap: 0.571em; }
+.mod-box { display: grid; grid-template-columns: 2.7em minmax(0, 1fr); align-items: center; }
+.mod-box dt { font-size: 0.929em; font-weight: 600; color: var(--text-muted); }
+.mod-box dd { margin: 0; justify-self: start; max-width: 100%; }
+.box {
+    display: inline-block; box-sizing: border-box; max-width: 100%;
+    padding: 0.385em 0.769em; border-radius: 0.615em; font-size: 0.929em; font-weight: 600;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border: 1px solid transparent;
+}
+.box.t-good { background: var(--sol-good); color: var(--sol-ink); }
+.box.t-warn { background: var(--sol-warn); color: var(--sol-ink); }
+.box.t-bad  { background: var(--sol-bad);  color: var(--sol-ink); }
+.box.t-muted { background: var(--sol-muted-bg); color: var(--sol-muted-fg); }
+.box.t-none { background: transparent; color: var(--text-muted); border: 1px dashed var(--border-strong); }
+
+.mod-foot {
+    display: flex; justify-content: space-between; align-items: baseline; gap: 0.714em;
+    padding-top: 0.786em; border-top: 1px solid var(--border-light);
+    font-size: 0.893em; color: var(--text-muted);
+}
+.mod-note { min-width: 0; overflow-wrap: anywhere; }
+.mod.s-ok_but .mod-note { color: var(--warn-text); }
+.mod.s-not_ok .mod-note { color: var(--bad); }
+.mod-when { flex: none; white-space: nowrap; }
+
+/* a finger on a tablet or a phone (§9.1 rule 7): the name is a 44px target */
+@media (max-width: 1099px) {
+    .mod-name { display: inline-flex; align-items: center; min-height: 44px; }
+}
+/* a phone: one column, a smaller photo, and the boxes still on its right */
+@media (max-width: 699px) {
+    .mgrid { grid-template-columns: minmax(0, 1fr); }
+    .mod { font-size: 13px; }
+    .mod-photo { width: 6.5em; height: 6.5em; }
+    .table-card .modlist { padding: var(--s2) var(--s3) var(--s3); }
+}
+
+/* ── the check card: range bars (checkcard.js) ───────────────────────── */
+.checkcard {
+    position: fixed; z-index: 60; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px;
+    padding: 16px 18px; border-radius: 14px; border: 1px solid var(--border);
+    background: var(--bg-elevated); color: var(--text); box-shadow: var(--e3);
+}
+.checkcard[hidden] { display: none; }
+.checkcard .cc-head { display: flex; align-items: baseline; gap: var(--s2); font-size: var(--fs-md); }
+.checkcard .cc-head b { font-weight: 600; }
+.checkcard .cc-head .glyph { align-self: center; }
+.checkcard .cc-word { margin-left: auto; font-size: var(--fs-xs); color: var(--text-muted); }
+.checkcard .cc-row { position: relative; display: grid; grid-template-columns: 96px minmax(0, 1fr) 86px; gap: 14px; align-items: center; }
+.checkcard .cc-name { font-size: var(--fs-sm); font-weight: 600; overflow-wrap: anywhere; }
+.checkcard .cc-units { display: block; font-weight: 400; font-size: 11.5px; color: var(--text-muted); }
+.checkcard .cc-scale { position: relative; height: 38px; }
+.checkcard .cc-noband { height: auto; font-size: var(--fs-xs); color: var(--text-muted); }
+.checkcard .cc-track { position: absolute; top: 12px; left: 0; right: 0; height: 2px; background: var(--border-light); }
+.checkcard .cc-band { position: absolute; top: 10px; height: 6px; border-radius: 3px; background: var(--border); }
+.checkcard .cc-tick { position: absolute; top: 5px; width: 2px; height: 16px; margin-left: -1px; background: var(--text-subtle); }
+.checkcard .cc-tick.tgt { background: var(--text-muted); }
+.checkcard .cc-num {
+    position: absolute; top: 24px; transform: translateX(-50%); white-space: nowrap;
+    font-size: 11px; color: var(--text-muted); font-variant-numeric: tabular-nums;
+}
+.checkcard .cc-num.tgt { color: var(--text); font-weight: 600; }
+.checkcard .cc-dot {
+    position: absolute; top: 6px; width: 14px; height: 14px; margin-left: -7px; box-sizing: border-box;
+    border-radius: 50%; border: 2px solid var(--bg-elevated); background: var(--text-subtle);
+}
+.checkcard .cc-dot.t-good { background: var(--sol-good); }
+.checkcard .cc-dot.t-bad { background: var(--sol-bad); }
+.checkcard .cc-dot.t-muted { background: var(--sol-muted-bg); border-color: var(--text-muted); }
+.checkcard .cc-result {
+    text-align: center; padding: 7px 0; border-radius: 9px; font-size: 18px; font-weight: 650;
+    font-variant-numeric: tabular-nums; border: 1.5px solid var(--border); white-space: nowrap; overflow: hidden;
+}
+.checkcard .cc-result.t-good { background: var(--sol-good); border-color: var(--sol-good); color: var(--sol-ink); }
+.checkcard .cc-result.t-bad { background: var(--sol-bad); border-color: var(--sol-bad); color: var(--sol-ink); }
+.checkcard .cc-result.t-muted { background: var(--sol-muted-bg); border-color: var(--sol-muted-bg); color: var(--sol-muted-fg); }
+.checkcard .cc-result.t-none { color: var(--text-muted); font-size: var(--fs-sm); font-weight: 500; }
+.checkcard .cc-l2 { font-size: var(--fs-sm); color: var(--text-muted); }
+.checkcard .cc-foot {
+    display: flex; justify-content: space-between; align-items: center; gap: var(--s2);
+    padding-top: 10px; border-top: 1px solid var(--border-light); font-size: 12.5px; color: var(--text-muted);
+}
+.checkcard .cc-foot a { font-weight: 600; }
+@media (max-width: 520px) {
+    .checkcard .cc-row { grid-template-columns: 72px minmax(0, 1fr) 70px; gap: 10px; }
+    .checkcard .cc-result { font-size: 15px; }
+}
+
+/* ── the Fullscreen wall (/wall, and Fullscreen on Instruments) ──────── */
+/* One unit for the header and footer: 14px on a 1080p screen, growing with
+   the screen (a 4K TV at 100% gets 28px) and never below 12px. The modules
+   scale on their own (--mod-s, from LEMModules.fitGrid). */
+.wall-mods {
+    position: relative; display: flex; flex-direction: column; min-height: 0;
+    height: 100vh; height: 100dvh; box-sizing: border-box;
+    font-size: clamp(12px, 0.729vw, 30px);
+    background: var(--bg); color: var(--text);
+}
+.wall-mods[hidden] { display: none; }
+.wall-mods.is-overlay { position: fixed; inset: 0; z-index: 80; }
+/* one line, as the mockup: the verdict takes what is left and is cut, the
+   counts, the clock and Exit never wrap under it */
+.wm-head {
+    flex: none; display: flex; align-items: center; gap: 1.714em; flex-wrap: nowrap;
+    padding: 0.857em 2.286em; border-bottom: 1px solid var(--border-light);
+}
+.wm-head .wall-mark { flex: none; }
+.wm-headline { flex: 1 1 auto; min-width: 0; }
+.wm-title {
+    margin: 0; display: flex; align-items: center; gap: 0.462em; min-width: 0;
+    font-size: 1.857em; font-weight: 650; letter-spacing: -0.01em; line-height: 1.2;
+}
+#wm-headline-text { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wm-sub { margin: 0.143em 0 0; font-size: 1em; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wm-counts { flex: none; display: flex; gap: 0.714em; margin: 0; padding: 0; list-style: none; }
+/* .wc is the floor wall's count; here it is a solid pill and its word takes
+   the pill's ink (a grey word on yellow could not be read) */
+.wm-counts li.wc {
+    display: inline-flex; align-items: baseline; gap: 0.533em; padding: 0.4em 0.933em; border-radius: 999px;
+    background: var(--sol-muted-bg); color: var(--sol-muted-fg); font-size: 1.071em; font-weight: 600; white-space: nowrap;
+}
+.wm-counts li.wc .wc-n { min-width: 0; font-size: 1.333em; line-height: 1; font-weight: 700; text-align: left; }
+.wm-counts li.wc .wc-w, .wm-counts li.wc.s-not_ok .wc-w { color: inherit; font-weight: 600; white-space: nowrap; }
+.wm-counts li.s-ok { background: var(--sol-good); color: var(--sol-ink); }
+.wm-counts li.s-ok_but { background: var(--sol-warn); color: var(--sol-ink); }
+.wm-counts li.s-not_ok { background: var(--sol-bad); color: var(--sol-ink); }
+.wm-counts li.s-off_line { background: transparent; color: var(--text); box-shadow: inset 0 0 0 1.5px var(--text); }
+.wm-clock { flex: none; font-size: 1.571em; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wm-exit { flex: none; font-size: max(13px, 0.929em); }
+.wm-grid {
+    flex: 1; min-height: 0; box-sizing: border-box; padding: 20px 32px; display: grid; gap: 14px;
+    grid-template-columns: repeat(var(--cols, 6), minmax(0, 1fr));
+    grid-template-rows: repeat(var(--rows, 3), minmax(0, 1fr));
+}
+.wm-grid .mod { font-size: calc(14px * var(--mod-s, 1)); height: 100%; min-height: 0; overflow: hidden; }
+.wm-grid .mod-body { flex: 1; min-height: 0; }
+.wm-grid .mod-photo { width: auto; height: 100%; max-height: 13em; aspect-ratio: 1; }
+.wm-grid .mod-photo img { width: 74%; height: 74%; }
+.wm-grid .mod-name, .wm-grid .mod-make span, .wm-grid .mod-note {
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal;
+}
+/* the wall mockup: make and model on one line, the serial under it */
+.wm-grid .mod-make { flex-direction: column; flex-wrap: nowrap; row-gap: 0.143em; min-width: 0; }
+.wm-grid .mod-name { display: block; max-width: 100%; }
+.wm-foot {
+    flex: none; height: 2.857em; display: flex; align-items: center; gap: 1.571em; padding: 0 2.286em;
+    border-top: 1px solid var(--border-light); font-size: 1em; color: var(--text-muted);
+}
+.wm-foot .wm-live { display: inline-flex; align-items: center; gap: 0.571em; }
+.wall-mods.is-stale .wm-grid { opacity: .55; }
+/* a narrow screen (a phone, a small window): the modules flow and the view
+   scrolls, the header wraps; there is no screen to fit */
+@media (max-width: 899px) {
+    .wall-mods { height: auto; min-height: 100vh; font-size: 14px; }
+    .wall-mods.is-overlay { height: 100dvh; overflow-y: auto; }
+    .wm-head { flex-wrap: wrap; padding: 12px 16px; gap: 12px 16px; }
+    .wm-headline { flex-basis: 100%; order: -1; }
+    .wm-counts { flex-wrap: wrap; }
+    .wm-grid { flex: none; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); grid-template-rows: none; grid-auto-rows: auto; }
+    .wm-grid .mod { font-size: 14px; height: auto; }
+    .wm-grid .mod-photo { height: 8.43em; }
+    .wm-grid, .wm-foot { padding-left: 16px; padding-right: 16px; }
+}
+body.wall-open { overflow: hidden; }

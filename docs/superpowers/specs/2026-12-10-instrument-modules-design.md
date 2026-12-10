@@ -64,9 +64,16 @@ scales to the TV.
   target and max with their numbers, a dot at the result, and the result in a
   box filled green in spec, red out, grey with none. The scale pads 30% of the
   band either side and clamps the dot to 1..99%. `checkcard.js` draws it.
-* Groups worst first (Stop, Attention, No data, Ready) as today. The filter
-  chips keep Needs you; the separate Needs-you card leaves the list view (the
-  chips and group headings say it). The floor map keeps its Needs-you column.
+* Groups worst first (Stop, Attention, No data, Ready) as today. The
+  Needs-you card STAYS above the list (decided while building, 2026-12-10):
+  the mockup left it out, but its tiles carry the "Next: ..." step and the
+  "Show them" filter, which neither the chips nor the group headings say, and
+  dropping a working feature to match a picture is the regression Ryan named
+  with the sling. The floor map keeps its Needs-you column.
+* The list takes the window (no 1240px reading width), like the floor map, so
+  a 1920 desk shows four modules across. A line under the chips says "Hover a
+  module for its checks. Click to keep them open." (hidden on touch screens
+  and in the Maintenance table).
 * Maintenance view keeps its table (due dates compare down a column).
 
 ### 3. Fullscreen = the wall
@@ -76,6 +83,10 @@ scales to the TV.
   and every module scaled to fit the screen with no scrolling (columns and rows
   chosen from the count and the screen's shape). It asks the browser for real
   fullscreen too; Escape or Exit leaves it.
+* The header and footer scale with the screen (14px at 1080p, 28px on a 4K
+  TV at 100%) and stay on one line; the modules' size cap grows with the
+  screen too, so a 4K wall is filled rather than stopped at 1080p's size.
+  Below 900px wide there is no screen to fit: the modules flow and scroll.
 * `/wall` with no query opens that wall (a TV bookmark). `/wall?show=…`, `/floor`
   and `/qc` keep answering exactly as before.
 

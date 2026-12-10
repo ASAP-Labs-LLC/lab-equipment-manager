@@ -36,6 +36,11 @@
       <p class="find-note caption" id="find-note"></p>
     </div>
   </div>
+  {#- Fullscreen is the wall (v5): every module on one screen, scaled to fit.
+      The same view /wall shows on a TV, opened over this page. -#}
+  <button type="button" class="btn btn-primary fs-open" id="fs-open" data-testid="fullscreen" aria-controls="view-modules" title="Every instrument on one screen (the wall)">
+    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span>Fullscreen</span>
+  </button>
 {% endblock %}
 {% block content %}
 <main class="content inst-home{% if view == 'map' %} inst-map{% endif %}" id="main" tabindex="-1" data-testid="instruments-page" data-view="{{ view }}"
@@ -120,16 +125,18 @@
       <div class="chips" role="group" aria-label="Show" id="inst-chips" data-testid="inst-chips"></div>
       <span class="spacer"></span>
       <span class="caption" id="inst-shown" role="status"></span>
+      <span class="caption mod-hint" id="mod-hint" data-testid="mod-hint">Hover a module for its checks. Click to keep them open.</span>
     </div>
     {#- the Maintenance view says where its two jobs are done: a task is
         marked done on its instrument's record, and PM history is imported
         in Settings › Imports (the old fleet-wide PM page is gone) -#}
     <p class="view-note" id="view-unknown" data-testid="view-unknown" role="status" hidden><span class="ico ico-info" aria-hidden="true"></span><span id="view-unknown-text"></span></p>
     <p class="view-note" id="maint-note" data-testid="maint-note" hidden><span class="ico ico-info" aria-hidden="true"></span><span>To mark a task done, open its instrument: the record's Maintenance and calibration section has it. To import PM history, use <a class="link" href="/settings#imports">Settings › Imports</a>.</span></p>
-    {#- one card per instrument, grouped by state worst first, its checks as
-        chips (2026-10-07); the Maintenance view keeps the table, where due
-        dates are compared down a column -#}
-    <div class="icards" id="inst-cards" data-testid="inst-cards"></div>
+    {#- one module per instrument (v5, modules.js), grouped by state worst
+        first; hover shows its checks as range bars, a click keeps them open.
+        The Maintenance view keeps the table, where due dates are compared
+        down a column -#}
+    <div class="modlist" id="inst-cards" data-testid="inst-cards"></div>
     <table class="tbl inst" id="inst-tbl">
       <thead><tr>
         <th scope="col" class="c-name">Instrument</th>
@@ -146,10 +153,15 @@
   {%- endif %}
 </main>
 <script type="application/json" id="instruments-data">{{ data|json_island }}</script>
+{%- set overlay = True %}
+{% include "_wall_modules_view.html" %}
 {% endblock %}
 {% block scripts %}
 <script src="/static/js/instruments_logic.js?v={{ v('js/instruments_logic.js') }}"></script>
+<script src="/static/js/modules.js?v={{ v('js/modules.js') }}"></script>
 <script src="/static/js/checkcard.js?v={{ v('js/checkcard.js') }}"></script>
+<script src="/static/js/wall_logic.js?v={{ v('js/wall_logic.js') }}"></script>
+<script src="/static/js/wall_modules.js?v={{ v('js/wall_modules.js') }}"></script>
 {%- if view == 'map' %}
 <script src="/static/js/plan.js?v={{ v('js/plan.js') }}"></script>
 <script src="/static/js/floor_map.js?v={{ v('js/floor_map.js') }}"></script>

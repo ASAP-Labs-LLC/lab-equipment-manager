@@ -1537,6 +1537,9 @@ def create_app(gateway, labcore_gateway=None,
         view = "map" if (request.args.get("view") or "") == "map" else "list"
         return render_template("instruments.html", nav="instruments", view=view,
                                data=_instruments_payload(),
+                               # Fullscreen (v5) opens the modules wall over
+                               # the page: its first paint rides along
+                               wdata=_wall_floor_payload(),
                                has_quality=any(r.rule == "/quality"
                                                for r in app.url_map.iter_rules()))
 
@@ -6180,10 +6183,19 @@ def create_app(gateway, labcore_gateway=None,
 
     @app.route("/wall")
     def page_wall():
-        """One TV for both walls: ?show=floor,qc&every=60 alternates them
-        (wall.js). Both first paints ride along, so the switch draws at once."""
+        """The modules wall (v5): every instrument as a module on one screen,
+        the same view as Fullscreen on Instruments. ?show=floor,qc&every=60
+        keeps the alternating floor and QC walls (wall.js), and may name
+        `modules` among them. Every first paint rides along, so a switch
+        draws at once. Memory only."""
+        show = [s.strip() for s in (request.args.get("show") or "").split(",")]
+        named = [s for s in show if s in ("floor", "qc", "modules")]
+        if not named or named == ["modules"]:
+            return render_template("wall_modules.html", wdata=_wall_floor_payload(),
+                                   overlay=False, kind="modules")
         return render_template("wall.html", data=_wall_floor_payload(),
-                               qc=_wall_qc_payload(), kind="wall")
+                               qc=_wall_qc_payload(), kind="wall",
+                               modules="modules" in named, wdata=_wall_floor_payload())
 
     # The chart history behind /qc is the local record (the store, or the
     # log copy), never LabCore. A wall polls; the history moves when a QC

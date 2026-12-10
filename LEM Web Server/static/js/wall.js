@@ -15,9 +15,11 @@
         const views = [];
         const floor = document.getElementById('view-floor');
         const qc = document.getElementById('view-qc');
+        const mods = document.getElementById('view-modules');
         if (window.LEMLive) window.LEMLive.start();
         if (floor && window.LEMWallFloor) views.push(window.LEMWallFloor.mount(floor, kiosk));
         if (qc && window.LEMWallQC) views.push(window.LEMWallQC.mount(qc, kiosk));
+        if (mods && window.LEMWallModules) views.push(window.LEMWallModules.mount(mods, kiosk));
         if (!views.length) return;
 
         // /wall: one view at a time, in the ?show= order
