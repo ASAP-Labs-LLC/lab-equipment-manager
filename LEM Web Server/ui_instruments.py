@@ -348,6 +348,51 @@ def _tiles(m: dict, ready: dict, override: str, href: Href) -> List[dict]:
     return tiles
 
 
+# ── the module's three boxes (v5, Ryan's whiteboard) ─────────────────────────
+
+_QC_BOX = {"Out of spec": ("Out of spec", "bad"), "QC due": ("Due", "warn"),
+           "In spec": ("In spec", "good"), "No QC assigned": ("None set", "none")}
+_KIND_BOX = (("pm", "PM", "pm"), ("cal", "CAL", "calibration"))
+
+
+def boxes(m: dict, tiles: List[dict]) -> List[dict]:
+    """QC · PM · CAL, each a word and a tone (good, warn, bad, muted, none).
+
+    The QC box is the record's QC tile in fewer words, so the two cannot
+    disagree. "No verdict yet" splits in two: on a bench that is checking in
+    it is something to look at (warn); on a stopped bench it is the bench's
+    problem, said by the state pill, so the box is paused (muted) rather than
+    a second alarm for the same fact. PM and CAL read only the tasks of their
+    kind: the worst one wins, and an on-time one says its day."""
+    qc_tile = next((t for t in tiles if t["key"] == "qc"), None) or {}
+    word = qc_tile.get("word") or "No QC assigned"
+    if word == "No verdict yet":
+        qc = ("No verdict", "warn") if _checking_in(m) else ("Paused", "muted")
+    else:
+        qc = _QC_BOX.get(word, (word, "none"))
+    out = [{"key": "qc", "label": "QC", "word": qc[0], "tone": qc[1],
+            "detail": qc_tile.get("detail") or ""}]
+    tasks = [t for t in (m.get("maintenance") or []) if isinstance(t, dict)]
+    for key, label, kind in _KIND_BOX:
+        mine = [t for t in tasks if str(t.get("kind") or "").lower() == kind]
+        names = _and([str(t.get("name") or "") for t in mine])
+        if not mine:
+            box = ("Not set", "none", "No %s is scheduled" % label)
+        elif any(t.get("status") == "RED" for t in mine):
+            red = [t for t in mine if t.get("status") == "RED"]
+            box = ("Overdue", "warn", _and([str(t.get("name") or "") for t in red]) + " overdue")
+        elif any(t.get("status") == "YELLOW" for t in mine):
+            box = ("Due soon", "warn", names + " due soon")
+        else:
+            first = min(mine, key=lambda t: str(t.get("next_due") or "9999"))
+            day = _day(str(first.get("next_due") or ""))
+            box = (("Due " + day) if day else "Scheduled", "good",
+                   "%s next due %s" % (names, _day_in_year(str(first.get("next_due") or ""))))
+        out.append({"key": key, "label": label, "word": box[0], "tone": box[1],
+                    "detail": box[2]})
+    return out
+
+
 def schedule(m: dict) -> dict:
     """What the Maintenance view draws for a row: the next task that is NOT
     overdue (the row's Can it run? line already says the overdue ones, and
@@ -455,6 +500,7 @@ def instrument(m: dict, override: Optional[str], levels: Dict[str, str], href: H
     state = ready["state"]
     key, cause, section = _cause(m, ready)
     keys = ui_live.problems(m, override)
+    tiles = _tiles(m, ready, override or "", href)
     return {
         "uid": uid,
         "title": m.get("title") or uid,
@@ -463,7 +509,7 @@ def instrument(m: dict, override: Optional[str], levels: Dict[str, str], href: H
         "readiness": {"state": state, "word": WORDS[state], "glyph": GLYPH[state],
                       "reason": ready.get("reason") or "", "detail": _detail(m, ready, keys),
                       "next": _next(m, ready, href),
-                      "tiles": _tiles(m, ready, override or "", href),
+                      "tiles": tiles,
                       # beside the state, never instead of it (Ryan, 2026-10-07)
                       "off_line": ({"word": WORDS[OFF_LINE], "glyph": GLYPH[OFF_LINE],
                                     "reason": ready["off_line"]} if ready.get("off_line") else None)},
@@ -480,6 +526,7 @@ def instrument(m: dict, override: Optional[str], levels: Dict[str, str], href: H
                   "placed": _bay(m.get("pos")) is not None, "pos": _bay(m.get("pos"))},
         "maintenance": len(m.get("maintenance") or []),
         "schedule": schedule(m),
+        "boxes": boxes(m, tiles),
     }
 
 

@@ -149,6 +149,7 @@ EXTRA_PAGES = {
     "/checklists/edit/<uid>": "§1: one round in the editor (asserted below)",
     "/quality/standards/<path:name>": "§1: one standard",
     "/instruments/<machine_uid>": "§1: the record",
+    "/instruments/<machine_uid>/photo": "v5: the machine's photo (an image, not a page)",
 }
 
 

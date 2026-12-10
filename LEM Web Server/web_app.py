@@ -29,7 +29,7 @@ from datetime import datetime, timedelta
 from typing import Dict, List, Optional
 
 from flask import (Flask, Response, abort, g, jsonify, redirect,
-                   render_template, request, session, url_for)
+                   render_template, request, send_file, session, url_for)
 
 from data_source import build_sample_index, evaluate_box, qc_is_stale
 from db_config_store import DbConfigStore
@@ -1200,7 +1200,7 @@ def create_app(gateway, labcore_gateway=None,
                secret: Optional[str] = None, authenticator=None,
                live=None, live_token: Optional[str] = None,
                documents_root=None, labcore=None,
-               dev_tools: bool = False) -> Flask:
+               dev_tools: bool = False, photos_root=None) -> Flask:
     """The app, over TWO gateways: LEM's store and LabCore (transfer §5.3).
 
     `gateway` is the STORE — every `lem_*` table, the machine log, the
@@ -2004,7 +2004,16 @@ def create_app(gateway, labcore_gateway=None,
             # cannot disagree with the row it opened from
             _inst_memo["value"]["judged_at"] = now.isoformat()
             _inst_memo["key"] = key
-        return dict(_inst_memo["value"], **meta)
+        value = _inst_memo["value"]
+        if value.get("instruments") is not None:
+            # Who made it and its photo, from memory (never a read on a poll).
+            # Outside the memo: a saved serial number shows on the next poll,
+            # not when the minute turns.
+            known = profile_store.peek()
+            value = dict(value, instruments=[
+                dict(r, **equipment_profile.public_from(r["uid"], known))
+                for r in value["instruments"]])
+        return dict(value, **meta)
 
     def _wall_floor_payload() -> dict:
         """The Instruments answer plus the wall's words (ui_wall.floor) and
@@ -2065,6 +2074,7 @@ def create_app(gateway, labcore_gateway=None,
         # standard's page does, instead of "no certified values"
         rec = ui_record.build(row, m, levels, override=overrides.get(machine_uid, ""),
                               library=_snapshot_library())
+        rec = dict(rec, **equipment_profile.public_from(machine_uid, profile_store.peek()))
         return 200, dict(rec, **meta)
 
     @app.route("/api/ui/instruments/<machine_uid>")
@@ -2075,6 +2085,100 @@ def create_app(gateway, labcore_gateway=None,
         resp.status_code = status
         resp.headers["Cache-Control"] = "no-store"
         return resp
+
+    # ── the instrument's details and photo (v5) ───────────────────────────
+    # Reading is open: a TV wall never signs in. Changing needs a person, and
+    # each change is a config line in the machine's record.
+    @app.route("/instruments/<machine_uid>/photo")
+    def instrument_photo(machine_uid):
+        found = profile_store.photo_file(machine_uid)
+        if found is None:
+            return jsonify({"error": "No photo for this instrument."}), 404
+        path, content_type = found
+        version = path.name.rsplit(".", 2)[-2]
+        resp = send_file(str(path), mimetype=content_type, conditional=True)
+        if request.args.get("v") == version:
+            # The URL names the bytes, so it can be kept for good; a new photo
+            # is a new URL.
+            resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        else:
+            resp.headers["Cache-Control"] = "no-cache"
+        resp.headers["X-Content-Type-Options"] = "nosniff"
+        return resp
+
+    def _profile_refused(exc):
+        if isinstance(exc, ProfileStoreReadOnly):
+            return jsonify({"error": str(exc), "saved": False, "retry": False}), 503
+        return jsonify({"error": str(exc), "field": exc.field, "saved": False,
+                        "retry": False}), 400
+
+    @app.route("/api/ui/instruments/<machine_uid>/photo", methods=["POST"])
+    def api_instrument_photo(machine_uid):
+        if not authed():
+            return jsonify({"error": "Authentication required"}), 401
+        refusal = _equipment_gate(machine_uid)
+        if refusal is not None:
+            return refusal
+        upload = request.files.get("photo")
+        if upload is None or not str(upload.filename or "").strip():
+            return jsonify({"error": "No photo was sent.", "saved": False,
+                            "retry": False}), 400
+        try:
+            data = read_upload(upload.stream, limit=equipment_profile.MAX_PHOTO_BYTES)
+        except DocumentRejected:
+            return jsonify({"error": "That photo is larger than the 8 MB limit. "
+                                     "Nothing was stored.", "field": "photo",
+                            "saved": False, "retry": False}), 400
+        snapshots.ensure_schema()
+        try:
+            out = profile_store.save_photo(machine_uid, data,
+                                           who=session.get("user", ""),
+                                           credit=request.form.get("credit", ""))
+        except ProfileRejected as exc:
+            return _profile_refused(exc)
+        _audit("photo replaced", machine_uid,
+               {"bytes": len(data), "credit": out["profile"]["credit"]})
+        return jsonify(dict(out, ok=True))
+
+    @app.route("/api/ui/instruments/<machine_uid>/photo", methods=["DELETE"])
+    def api_instrument_photo_delete(machine_uid):
+        if not authed():
+            return jsonify({"error": "Authentication required"}), 401
+        refusal = _equipment_gate(machine_uid)
+        if refusal is not None:
+            return refusal
+        try:
+            removed = profile_store.delete_photo(machine_uid,
+                                                 who=session.get("user", ""))
+        except ProfileRejected as exc:
+            return _profile_refused(exc)
+        if removed:
+            _audit("photo removed", machine_uid, {})
+        return jsonify(dict(profile_store.public(machine_uid), ok=True,
+                            removed=removed))
+
+    @app.route("/api/ui/instruments/<machine_uid>/profile", methods=["POST"])
+    def api_instrument_profile(machine_uid):
+        if not authed():
+            return jsonify({"error": "Authentication required"}), 401
+        refusal = _equipment_gate(machine_uid)
+        if refusal is not None:
+            return refusal
+        body = request.get_json(silent=True)
+        if not isinstance(body, dict):
+            return jsonify({"error": "Send the details as JSON.", "saved": False,
+                            "retry": False}), 400
+        snapshots.ensure_schema()
+        try:
+            profile = profile_store.save_details(
+                machine_uid, manufacturer=body.get("manufacturer"),
+                model=body.get("model"), serial_number=body.get("serial_number"),
+                who=session.get("user", ""))
+        except ProfileRejected as exc:
+            return _profile_refused(exc)
+        _audit("equipment details changed", machine_uid,
+               {k: profile[k] for k in equipment_profile.DETAIL_FIELDS})
+        return jsonify(dict(profile_store.public(machine_uid), ok=True))
 
     @app.route("/api/ui/instruments/<machine_uid>/bench")
     def api_ui_record_bench(machine_uid):
@@ -2721,6 +2825,14 @@ def create_app(gateway, labcore_gateway=None,
 
     level_store = LevelStore(gateway)
     document_store = EquipmentDocumentStore(gateway, root=documents_root)
+    # Manufacturer, model, serial number and photo (v5). Its rows are held in
+    # memory: the polled payload only ever PEEKS, and the poller, the warm-up
+    # and every write fill it. Photos default to `photos/` beside the store.
+    import equipment_profile
+    from equipment_profile import (ProfileRejected, ProfileStore,
+                                   ProfileStoreReadOnly)
+    profile_store = ProfileStore(gateway, photos_root=photos_root)
+    app.config["PROFILE_STORE"] = profile_store
     # The certificate a QC standard's values rest on. Same root as the
     # equipment documents — one place a deploy has to preserve, not two — and
     # the store keeps them apart underneath by its own folder scheme.
@@ -2776,7 +2888,9 @@ def create_app(gateway, labcore_gateway=None,
         for name, rider in (("audit spool", audit_spool.drain),
                             ("search corpus", _refresh_search_corpus),
                             ("today's round", _warm_round),
-                            ("certificate expiry", _warm_certificates)):
+                            ("certificate expiry", _warm_certificates),
+                            # one store read, only while memory is cold
+                            ("equipment profiles", profile_store.load_if_cold)):
             try:
                 rider()
             except Exception:                       # noqa: BLE001
@@ -4444,6 +4558,10 @@ def create_app(gateway, labcore_gateway=None,
             # `orphaned_files()` finds those, and a row with no file is the one
             # this store refuses to create.
             ("documents", _tolerating_missing(_forget_documents)),
+            # Its manufacturer, model, serial number and photo (v5). The row,
+            # then the files; a store that never had the table has nothing.
+            ("profile and photo",
+             _tolerating_missing(lambda: profile_store.forget(machine_uid))),
         ]
         if purge_history:
             # PURGE IS HIDE (transfer §5.2, D4). This was
@@ -9036,7 +9154,8 @@ def create_app(gateway, labcore_gateway=None,
                                f"checklists:{_today()}", _build_checklist_day)),
                            ("archive", lambda: _page(
                                "checklisthistory",
-                               lambda: {"days": checklist_store.history()}))):
+                               lambda: {"days": checklist_store.history()})),
+                           ("equipment profiles", profile_store.load_if_cold)):
             try:
                 job()
             except Exception as exc:

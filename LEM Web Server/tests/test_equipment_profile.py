@@ -179,6 +179,58 @@ class TestPhoto:
         assert not (tmp_path / "photos").exists() or list((tmp_path / "photos").iterdir()) == []
 
 
+class TestPeek:
+    """The instruments payload is polled by every screen and may not read
+    (test_ui_instruments counts every road in). It peeks at memory; the
+    poller, the start-up warm-up and every write fill that memory."""
+
+    def test_peek_before_anything_loaded_reads_nothing(self, gw, tmp_path):
+        calls = []
+        real = gw.read_sql
+
+        def counting(*a, **k):
+            calls.append(a[0][:40])
+            return real(*a, **k)
+        gw.read_sql = counting
+        s = ep.ProfileStore(gw, photos_root=tmp_path)
+        assert s.peek() == {}
+        assert calls == []
+
+    def test_load_if_cold_reads_once(self, gw, tmp_path):
+        s = ep.ProfileStore(gw, photos_root=tmp_path)
+        s.save_details("m1", manufacturer="PAC", model="", serial_number="", who="ryan")
+        fresh = ep.ProfileStore(gw, photos_root=tmp_path)
+        assert fresh.peek() == {}
+        fresh.load_if_cold()
+        assert fresh.peek()["m1"]["manufacturer"] == "PAC"
+
+    def test_a_write_leaves_memory_current(self, store):
+        store.save_details("m1", manufacturer="PAC", model="OptiMPP", serial_number="", who="ryan")
+        assert store.peek()["m1"]["model"] == "OptiMPP"
+        store.save_photo("m1", PNG, who="ryan")
+        assert store.peek()["m1"]["photo_ext"] == "png"
+        store.delete_photo("m1", who="ryan")
+        assert store.peek()["m1"]["photo_ext"] == ""
+
+    def test_public_from_rows_needs_no_store(self):
+        rows = {"m1": {"manufacturer": "PAC", "model": "OptiMPP", "serial_number": "",
+                       "photo_ext": "png", "photo_version": "abc", "photo_credit": ""}}
+        got = ep.public_from("m1", rows)
+        assert got["photo"] == "/instruments/m1/photo?v=abc"
+        assert got["profile"]["model"] == "OptiMPP"
+        assert ep.public_from("m2", rows) == {"profile": ep.empty_profile(), "photo": None}
+
+
+class TestForget:
+    def test_forget_takes_the_row_and_the_files(self, store, tmp_path):
+        store.save_details("m1", manufacturer="PAC", model="", serial_number="", who="ryan")
+        store.save_photo("m1", PNG, who="ryan")
+        store.save_photo("m2", JPG, who="ryan")
+        store.forget("m1")
+        assert store.public("m1") == {"profile": ep.empty_profile(), "photo": None}
+        assert [p.suffix for p in (tmp_path / "photos").iterdir()] == [".jpg"]
+
+
 class TestReadOnly:
     def test_a_read_only_store_refuses_with_a_sentence(self, tmp_path):
         from lem_store import LocalStoreGateway
@@ -192,6 +244,7 @@ class TestReadOnly:
             with pytest.raises(ep.ProfileRejected) as e:
                 s.save_details("m1", manufacturer="PAC", model="", serial_number="", who="ryan")
             assert "read-only" in str(e.value)
+            assert isinstance(e.value, ep.ProfileStoreReadOnly)
             with pytest.raises(ep.ProfileRejected):
                 s.save_photo("m1", PNG, who="ryan")
             assert not (tmp_path / "photos").exists()

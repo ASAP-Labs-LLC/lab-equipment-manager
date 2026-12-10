@@ -94,6 +94,10 @@ class ProfileRejected(ValueError):
         self.field = field
 
 
+class ProfileStoreReadOnly(ProfileRejected):
+    """The store is open read-only: not the caller's mistake, so not a 400."""
+
+
 def empty_profile() -> Dict[str, str]:
     return {"manufacturer": "", "model": "", "serial_number": "", "credit": ""}
 
@@ -145,6 +149,27 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+def _profile_of(row: dict) -> Dict[str, str]:
+    out = empty_profile()
+    for field in DETAIL_FIELDS:
+        out[field] = str(row.get(field) or "")
+    out["credit"] = str(row.get("photo_credit") or "")
+    return out
+
+
+def _photo_url(machine_uid: str, row: dict) -> Optional[str]:
+    if not row.get("photo_ext") or not row.get("photo_version"):
+        return None
+    return "/instruments/{}/photo?v={}".format(
+        quote(clean_uid(machine_uid), safe=""), row["photo_version"])
+
+
+def public_from(machine_uid: str, rows: Dict[str, dict]) -> dict:
+    """What a page is told about one instrument, from rows already in hand."""
+    row = rows.get(clean_uid(machine_uid)) or {}
+    return {"profile": _profile_of(row), "photo": _photo_url(machine_uid, row)}
+
+
 class ProfileStore:
     """Read and write `lem_equipment_profile` and the photo files.
 
@@ -162,11 +187,8 @@ class ProfileStore:
         self._cache: Optional[Dict[str, dict]] = None
 
     # ── reads ───────────────────────────────────────────────────────────
-    def all(self) -> Dict[str, dict]:
-        """Every stored profile row by uid. Missing table → {}; other failures raise."""
-        with self._lock:
-            if self._cache is not None:
-                return self._cache
+    def load(self) -> Dict[str, dict]:
+        """Read every row into memory. Missing table → {}; other failures raise."""
         res = self.gateway.read_sql(
             "SELECT machine_uid, manufacturer, model, serial_number, photo_ext, "
             "photo_version, photo_credit, updated_at, updated_by "
@@ -180,29 +202,32 @@ class ProfileStore:
             self._cache = found
         return found
 
+    def all(self) -> Dict[str, dict]:
+        """Every row by uid, reading only if memory is cold."""
+        with self._lock:
+            if self._cache is not None:
+                return self._cache
+        return self.load()
+
+    def peek(self) -> Dict[str, dict]:
+        """What memory holds, or {} if nothing has been loaded. Never reads:
+        this is what a polled page asks."""
+        with self._lock:
+            return self._cache if self._cache is not None else {}
+
+    def load_if_cold(self) -> None:
+        """For the poller and the start-up warm-up: one read, only when cold."""
+        with self._lock:
+            if self._cache is not None:
+                return
+        self.load()
+
     def _row(self, machine_uid: str) -> dict:
         return self.all().get(clean_uid(machine_uid)) or {}
 
-    @staticmethod
-    def profile_of(row: dict) -> Dict[str, str]:
-        out = empty_profile()
-        for field in DETAIL_FIELDS:
-            out[field] = str(row.get(field) or "")
-        out["credit"] = str(row.get("photo_credit") or "")
-        return out
-
-    @staticmethod
-    def photo_url(machine_uid: str, row: dict) -> Optional[str]:
-        if not row.get("photo_ext") or not row.get("photo_version"):
-            return None
-        return "/instruments/{}/photo?v={}".format(
-            quote(clean_uid(machine_uid), safe=""), row["photo_version"])
-
     def public(self, machine_uid: str) -> dict:
         """What a page is told: the text, and the photo's URL or None."""
-        row = self._row(machine_uid)
-        return {"profile": self.profile_of(row),
-                "photo": self.photo_url(machine_uid, row)}
+        return public_from(machine_uid, self.all())
 
     def _path(self, machine_uid: str, version: str, ext: str) -> Path:
         return self.root / "{}.{}.{}".format(storage_slug(machine_uid), version, ext)
@@ -224,11 +249,19 @@ class ProfileStore:
     # ── writes ──────────────────────────────────────────────────────────
     def _refuse_if_read_only(self) -> None:
         if getattr(self.gateway, "read_only", False):
-            raise ProfileRejected(_READ_ONLY)
+            raise ProfileStoreReadOnly(_READ_ONLY)
 
     def _forget(self) -> None:
+        """After a write: drop memory and read it back, so the next poll sees
+        the change. A failed read-back leaves memory cold (the next `all()` or
+        poller cycle reads again), never stale."""
         with self._lock:
             self._cache = None
+        try:
+            self.load()
+        except Exception:                           # noqa: BLE001
+            with self._lock:
+                self._cache = None
 
     def save_details(self, machine_uid: str, *, manufacturer=None, model=None,
                      serial_number=None, who: str = "") -> Dict[str, str]:
@@ -333,6 +366,19 @@ class ProfileStore:
             self._forget()
         self._sweep(uid, keep=None)
         return True
+
+    def forget(self, machine_uid: str) -> None:
+        """The instrument is being removed: its row, then its files. A missing
+        table is nothing to forget."""
+        uid = clean_uid(machine_uid)
+        self._refuse_if_read_only()
+        try:
+            check_write(self.gateway.sql(
+                "DELETE FROM lem_equipment_profile WHERE machine_uid = ?", [uid]),
+                what="the equipment details")
+        finally:
+            self._forget()
+        self._sweep(uid, keep=None)
 
     # ── files ───────────────────────────────────────────────────────────
     @staticmethod
