@@ -303,3 +303,10 @@ body.wall-open { overflow: hidden; }
 .tbl.qx:not(:has(.q-photo img)) .q-photo { display: none; }
 /* a phone draws each check as a card; the photo would crowd the name */
 @media (max-width: 699px) { .tbl.qx .q-photo { display: none; } }
+
+/* A phone: the Fullscreen button is its icon (its name is its aria-label),
+   so the page's own name in the topbar is never cut to "Instru…". */
+@media (max-width: 520px) {
+    .fs-open span { display: none; }
+    .fs-open { padding-inline: 0.7em; }
+}

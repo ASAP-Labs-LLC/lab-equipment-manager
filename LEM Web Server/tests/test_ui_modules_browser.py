@@ -238,6 +238,12 @@ def test_a_phone_gets_one_column_and_no_sideways_scroll(drv, server):
         const xs = new Set([...document.querySelectorAll('#inst-cards .mod')].map(m => Math.round(m.getBoundingClientRect().left)));
         return {cols: xs.size, wide: document.scrollingElement.scrollWidth > innerWidth + 1};""")
     assert got == {"cols": 1, "wide": False}, got
+    # the page's own name is not cut to "Instru…" by the Fullscreen button;
+    # on a phone the button is its icon, and still says what it is
+    bar = drv.execute_script("""const t = document.querySelector('.bar-title'), b = document.getElementById('fs-open');
+        return {cut: t.scrollWidth > t.clientWidth + 1, name: b.getAttribute('aria-label') || b.textContent.trim(),
+                shown: b.getBoundingClientRect().width > 0};""")
+    assert bar == {"cut": False, "name": "Fullscreen", "shown": True}, bar
 
 
 def test_the_record_adds_a_photo_and_saves_the_details(drv, server, tmp_path):
