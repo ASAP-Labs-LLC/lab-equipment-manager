@@ -59,6 +59,7 @@ from labcore_result import rows as read_rows
 # (levels._f is a deliberate copy for exactly that reason), so there is no
 # cycle to fail at start-up on a `.pyw` with no console to report it.
 import equipment_documents as _documents
+import equipment_profile as _profile
 import equipment_history as _history
 import levels as _levels
 import standard_documents as _standard_docs
@@ -282,6 +283,11 @@ SCHEMA_DDL = (
     # with the whole floor's 2-second read and the register is a page nobody
     # polls; the reads it needs are one each, in `uncertainty.UncertaintyStore`.
     _uncertainty.UNCERTAINTY_DDL,            # lem_uncertainty_estimates
+    # Manufacturer, model, serial number and photo metadata (v5.0.0). NEW
+    # table, owned by this server alone: no bench reads or writes it, so no
+    # bench moves. Not an arm either: `equipment_profile.ProfileStore` reads
+    # it once and holds it, dropping the copy on each of its own writes.
+    _profile.PROFILE_DDL,                    # lem_equipment_profile
     # ── and the indexes lem_machine_log never had ──────────────────────
     #
     # Every other lem_* table has a sensible key. This one has no primary key,
