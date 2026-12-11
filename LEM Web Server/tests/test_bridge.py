@@ -348,12 +348,16 @@ class TestW1:
         assert h["store"]["import"]["state"] == "verified"
 
     def test_the_state_arms_ask_only_for_legacy_mode_benches(self, tmp_path):
-        """gc-2 has synced v2: it reports its own state and is left out of
-        the read. When every registered bench is v2 the read is not made."""
+        """gc-2 is syncing v2: it reports its own state and is left out of
+        the read. When every registered bench is reporting v2 the read is not
+        made. (A v2 bench that has gone QUIET is read again - LabStation's own
+        module checks in through LabCore: test_bridge_fallen_back.py.)"""
         lab = empty_labcore()
         store = verified_store(tmp_path, lab)
+        # The bridge's clock is 0.0 here: "now", to it, is the epoch.
         store.sql("INSERT INTO bench_cursor (machine_uid, bench_epoch, "
-                  "acked_seq, mode) VALUES ('gc-2', 'ep', 0, 'v2')")
+                  "acked_seq, mode, last_seen) VALUES ('gc-2', 'ep', 0, 'v2', "
+                  "'1970-01-01T00:00:00+00:00')")
         br = bridge_for(store, lab)
         mark = len(lab.calls)
         assert br.state_pull()["ok"]
@@ -362,7 +366,8 @@ class TestW1:
         assert br.legacy_benches == 1
         assert br.legacy_uids() == ["pac-flash-1"]
         store.sql("INSERT INTO bench_cursor (machine_uid, bench_epoch, "
-                  "acked_seq, mode) VALUES ('pac-flash-1', 'ep', 0, 'v2')")
+                  "acked_seq, mode, last_seen) VALUES ('pac-flash-1', 'ep', 0, "
+                  "'v2', '1970-01-01T00:00:00+00:00')")
         mark = len(lab.calls)
         assert br.state_pull()["reads"] == 0
         assert lab.calls[mark:] == []

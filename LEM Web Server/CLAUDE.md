@@ -228,6 +228,51 @@ nothing until the import is verified.
   run the real v3.9.0 module from `git show`); the gate's W1, W4, M2, M6
   and DG1 are `gauntlet-harness/gharness/mixed_fleet.py`.
 
+## Benches that went back to LabCore, and configurations saved there (2026-12-11)
+
+Ryan: mainlab PC's benches were "not seen as checked in even though it's
+live". **Since LabStation 1.9-1.15 (Nov 17-30) every bench runs the LEM
+module LabStation ships** (Cody's fork), which has no v2 sync: it checks in
+through LabCore's `lem_machine_status` / `_heartbeat` / `_substatus` /
+`_specs` and saves its configuration into LabCore's `lem_machine_config`.
+
+The bridge read check-ins only for benches that had NEVER synced v2. Nine
+had, so LEM froze them at the minute they switched (GC 1, GC 2, both
+Multiteks at 2026-11-30 15:27, "stopped", both GCs still RED on a 90%
+Recovery verdict three later passes had cleared) while LabCore held a
+heartbeat 40 s old. And `lem_machine_config` only ever went OUT, so T7
+Coolant and Particle Count did not exist in LEM, and ten of eighteen
+configurations LEM held were older than the bench's - a web edit would have
+projected the stale copy back over the bench's mappings.
+
+- **`Bridge._benches`**: read = registered, not retired, and not REPORTING
+  v2 (never synced, or quiet for `V2_QUIET_S` = 300 s; a v2 row with no
+  `last_seen` is not proof). Still one read per 12 s, and none at all when
+  every bench is reporting v2.
+- **Newer wins for a bench that once synced v2** (`_lands`): LabCore's row
+  lands only if it is at least as new as the store's row AND the bench's
+  last v2 sync - a PC that is merely switched off cannot rewind what v2
+  reported. Status/substatus/specs by `updated_at`, heartbeat by
+  `last_poll`, everything brought to local naive time (`_local_moment`). A
+  bench that never synced v2 has one writer and is copied, as before.
+- **`adopt_configs`**: every configuration's date rides in the same read; a
+  config the store lacks, or holds OLDER (strictly), is fetched (one read,
+  only those) and adopted, then marked in `projection_state` so it does not
+  bounce. Never: a retired machine; one LEM deleted whose delete has not
+  reached LabCore (in `projection_state` but not the store, or a pending
+  outbox op); one with any outbox change still on its way. With no legacy
+  bench the dates are asked alone, once a minute (the pull's cadence).
+- **The foot and the record stopped crying wolf** (`ui_transfer.
+  back_on_labcore`): a quiet v2 bench that is checking in, with the bridge's
+  pull healthy and nothing unacked in its v2 journal, counts as reporting
+  and its section says "Road: LabCore, through LabStation's module" / "Last
+  synced to LEM directly". Holding unacked readings still raises the alarm:
+  the LabCore road will not deliver what sits in a v2 journal.
+- `/healthz.bridge` gains `fell_back` and `configs_adopted` (via `status()`).
+
+Tests: `tests/test_bridge_fallen_back.py` (17, seven deliberate mutations
+all caught), `tests/test_ui_transfer.py::TestABenchBackOnLabCore`.
+
 ## QC expiry is a rolling window (2026-08-03)
 
 Changed from V4's calendar-day rule at Ryan's request ("as long as it tracks real

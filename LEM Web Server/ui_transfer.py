@@ -218,6 +218,18 @@ def _bench_age(entry: Optional[dict], now: float) -> Optional[float]:
         return None
 
 
+def back_on_labcore(age: Optional[float], checking_in,
+                    unacked: Optional[int]) -> bool:
+    """A v2 bench that has stopped syncing yet is checking in: it is on the
+    LabCore road again (since LabStation 1.9 every bench runs the LEM module
+    LabStation ships, which has no v2 sync). Not "it has not reached LEM":
+    its check-ins and readings reach LEM through the bridge. Never while it
+    last said it held readings LEM has not acknowledged - those are in its
+    v2 journal, and nothing on the LabCore road will deliver them."""
+    return (bool(checking_in) and age is not None and age > REPORTING_S
+            and not unacked)
+
+
 def _waiting(entry: Optional[dict]) -> Optional[int]:
     """What is still at the bench after its last sync was acked; the count
     it reported before that ack when that is all there is."""
@@ -271,6 +283,12 @@ def foot(*, machines: Optional[List[dict]], registry: Dict[str, dict],
         unacked = _waiting(entry) or 0
         waiting += unacked
         if age is not None and age <= REPORTING_S:
+            reporting += 1
+        elif legacy_ok and back_on_labcore(
+                age, m.get("live") or m.get("module_running"), unacked):
+            # It synced v2 once and now checks in through LabCore (the
+            # module LabStation ships has no v2 sync): its readings reach
+            # LEM through the bridge's pull, like any older bench's.
             reporting += 1
         elif age is not None and age > QUIET_ITEM_S:
             quiet.append((age, uid, unacked))
@@ -437,19 +455,36 @@ def section(*, uid: str, title: str, entry: Optional[dict], facts: dict,
         return {"uid": uid, "title": title, "mode": "legacy", "rows": rows,
                 "error": err}
 
-    road = (entry or {}).get("road") or st.get("road")
-    row("road", "Road", ROAD_WORDS.get(str(road or ""), NOT_REPORTED),
-        {"lan": "Straight across the lab's network.",
-         "public": "Over the internet, through lem.asaplabs.net.",
-         "folder": "Copied by hand from the bench's journal folder."}.get(str(road or ""), ""),
-        "final" if road else "never")
-
     age = _bench_age(entry, now)
     if age is None and st.get("last_seen"):
         seen = _parse(st["last_seen"])
         age = (now - seen.timestamp()) if seen else None
+    unacked = _waiting(entry)
+    if unacked is None:
+        unacked = _count(stats.get("unacked"))
+    back = back_on_labcore(age, checking_in, unacked)
+
+    road = (entry or {}).get("road") or st.get("road")
+    if back:
+        row("road", "Road", "LabCore, through LabStation's module",
+            "This bench synced to LEM directly, then went back to the LEM "
+            "module LabStation ships, which writes into LabCore; the bridge "
+            "copies its check-ins and readings into LEM.", "final")
+    else:
+        row("road", "Road", ROAD_WORDS.get(str(road or ""), NOT_REPORTED),
+            {"lan": "Straight across the lab's network.",
+             "public": "Over the internet, through lem.asaplabs.net.",
+             "folder": "Copied by hand from the bench's journal folder."}.get(
+                str(road or ""), ""),
+            "final" if road else "never")
+
     if age is None:
         row("delivered", "Last delivered", "Never", "", "never")
+    elif back:
+        row("delivered", "Last synced to LEM directly", ago(age) + " ago",
+            "It checks in through LabCore now; the rows below are what it "
+            "said at that last sync.", "never")
+        rows[-1]["age_s"] = round(age, 1)
     else:
         row("delivered", "Last delivered", ago(age) + " ago",
             "" if age <= REPORTING_S else "Nothing is lost: the bench keeps every "
@@ -458,9 +493,6 @@ def section(*, uid: str, title: str, entry: Optional[dict], facts: dict,
             None, None)
         rows[-1]["age_s"] = round(age, 1)
 
-    unacked = _waiting(entry)
-    if unacked is None:
-        unacked = _count(stats.get("unacked"))
     if unacked is None:
         row("waiting", "Waiting at the bench", NOT_REPORTED, "", "never")
     else:

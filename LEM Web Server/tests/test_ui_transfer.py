@@ -580,3 +580,93 @@ class TestFleetRefusals:
         (why,) = self._why({"a": eight, "e": eight},
                            legacy=(self.NOW - timedelta(days=2)).isoformat())
         assert why.startswith("The bridge brought in a reading from LabCore on")
+
+
+# ── a v2 bench that went back to LabCore (2026-12-11) ───────────────────────
+
+class TestABenchBackOnLabCore:
+    """Since LabStation 1.9 every bench runs the LEM module LabStation ships,
+    which has no v2 sync and checks in through LabCore. Nine benches that had
+    synced v2 stopped syncing on 11-17..11-30 and kept checking in; the bridge
+    now reads them again (test_bridge_fallen_back.py). The foot said
+    "Data · 8 of 18 reporting" in red with an error per bench - "GC 2: nothing
+    waiting at the bench; it has not reached LEM for 11 days" - about benches
+    whose readings and check-ins were reaching LEM the whole time. A false
+    alarm nine times over is how the real one gets ignored."""
+
+    NOW = 1_000_000.0
+    ELEVEN_DAYS = 11 * 86400
+
+    def test_checking_in_through_labcore_counts_as_reporting(self):
+        reg = {"a": {"seen": self.NOW - 4, "unacked": 0},
+               "b": {"seen": self.NOW - self.ELEVEN_DAYS, "unacked": 0}}
+        machines = [dict(M[0]), dict(M[1], live=False, module_running=True),
+                    dict(M[2], live=True)]
+        f = ui_transfer.foot(machines=machines, registry=reg, hydrated=True,
+                             facts=FACTS, import_status=None, legacy_ok=True,
+                             href=HREF, now=self.NOW)
+        assert f["items"] == []
+        assert f["line"]["text"] == "Data · all 3 reporting · 0 waiting"
+        assert f["line"]["glyph"] == "final"
+
+    def test_unless_the_labcore_road_is_broken(self):
+        """legacy_ok False: the bridge's pull is failing, so readings written
+        into LabCore are NOT reaching LEM - then it is said, as before."""
+        reg = {"b": {"seen": self.NOW - self.ELEVEN_DAYS, "unacked": 0}}
+        machines = [dict(M[1], live=False, module_running=True)]
+        f = ui_transfer.foot(machines=machines, registry=reg, hydrated=True,
+                             facts=FACTS, import_status=None, legacy_ok=False,
+                             href=HREF, now=self.NOW)
+        (item,) = f["items"]
+        assert item["level"] == "error"
+        assert f["line"]["text"] == "Data · 0 of 1 reporting"
+
+    def test_a_quiet_bench_that_is_not_checking_in_anywhere_is_still_named(self):
+        reg = {"b": {"seen": self.NOW - self.ELEVEN_DAYS, "unacked": 0}}
+        machines = [dict(M[1], live=False, module_running=False)]
+        f = ui_transfer.foot(machines=machines, registry=reg, hydrated=True,
+                             facts=FACTS, import_status=None, legacy_ok=True,
+                             href=HREF, now=self.NOW)
+        (item,) = f["items"]
+        assert "has not reached LEM for 11 d." in item["message"]
+
+    def test_its_section_says_which_road_it_is_on_now(self):
+        entry = {"seen": self.NOW - self.ELEVEN_DAYS, "unacked": 0, "waiting": 0,
+                 "road": "lan", "module_version": "4.4.0"}
+        out = ui_transfer.section(uid="b", title="Agilent GC 2", entry=entry,
+                                  facts=FACTS, last_filed="", now=self.NOW,
+                                  checking_in=True)
+        rows = {r["key"]: r for r in out["rows"]}
+        assert rows["road"]["value"] == "LabCore, through LabStation's module"
+        assert "LabStation" in rows["road"]["note"]
+        assert rows["road"]["glyph"] == "final"
+        assert rows["delivered"]["label"] == "Last synced to LEM directly"
+        assert rows["delivered"]["value"] == "11 d ago"
+        assert rows["delivered"]["glyph"] != "error"
+        assert "checks in through LabCore" in rows["delivered"]["note"]
+
+    def test_quiet_and_not_checking_in_is_still_an_error_row(self):
+        entry = {"seen": self.NOW - self.ELEVEN_DAYS, "unacked": 0, "road": "lan"}
+        for checking_in in (False, None):
+            out = ui_transfer.section(uid="b", title="Agilent GC 2", entry=entry,
+                                      facts=FACTS, last_filed="", now=self.NOW,
+                                      checking_in=checking_in)
+            rows = {r["key"]: r for r in out["rows"]}
+            assert rows["road"]["value"] == "LAN"
+            assert rows["delivered"]["glyph"] == "error"
+
+    def test_holding_readings_in_its_v2_journal_is_still_said(self):
+        """Back on LabCore with readings its v2 journal never delivered: the
+        LabCore road will not carry those, so the alarm stays."""
+        reg = {"b": {"seen": self.NOW - self.ELEVEN_DAYS, "unacked": 7}}
+        machines = [dict(M[1], live=False, module_running=True)]
+        f = ui_transfer.foot(machines=machines, registry=reg, hydrated=True,
+                             facts=FACTS, import_status=None, legacy_ok=True,
+                             href=HREF, now=self.NOW)
+        (item,) = f["items"]
+        assert item["message"].startswith("Eraspec NIR: 7 readings waiting")
+        out = ui_transfer.section(uid="b", title="Eraspec NIR", entry=reg["b"],
+                                  facts=FACTS, last_filed="", now=self.NOW,
+                                  checking_in=True)
+        rows = {r["key"]: r for r in out["rows"]}
+        assert rows["delivered"]["glyph"] == "error"

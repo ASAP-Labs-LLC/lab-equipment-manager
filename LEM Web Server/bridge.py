@@ -26,9 +26,16 @@ rows that each have an earlier identical twin — arrives with a VISIBLE
 `replay_candidate` annotation: said, never hidden (§10.5 needs a person).
 
 **In — the state arms** (`state_pull`, every 12 s): status, heartbeat,
-substatus and effective specs, ONE read, and ONLY for uids still in legacy
-mode — a bench that has synced v2 reports its own state and costs this
-nothing. When every registered bench is v2 the read is not made at all.
+substatus and effective specs, ONE read, and ONLY for uids not reporting v2
+— a bench that is syncing v2 reports its own state and costs this nothing;
+one that synced v2 and has been quiet for `V2_QUIET_S` is read again, newest
+row wins (LabStation's own LEM module checks in through LabCore only). When
+every registered bench is reporting v2 the read is not made at all.
+
+**In — configurations** (`adopt_configs`): every configuration's date rides
+in the same read; one LabCore holds that the store lacks, or holds newer,
+is fetched and adopted (and marked projected, so it does not bounce). With
+no state read to ride in, the dates are asked once a minute on their own.
 
 **No per-arm fallback, anywhere.** A refused or killed read is retried at the
 next cycle and nothing else happens. The v3.9 snapshot answered one watchdog
@@ -83,6 +90,15 @@ logger = logging.getLogger(__name__)
 
 PULL_EVERY_S = 60.0
 STATE_EVERY_S = 12.0
+#: How long a v2 bench may go without a sync before the bridge reads its
+#: check-ins through LabCore again. A v2 bench syncs on every poll and is
+#: "lagging" after 120 s (bench_api.REPORTING_SECONDS); five minutes is the
+#: legacy heartbeat's own period, so a bench that went back to the legacy
+#: road (LabStation ships its own LEM module, which has no v2 sync) is read
+#: again before the floor could call its heartbeat old. Being read costs no
+#: extra LabCore op - the uid joins the state read that already happens -
+#: and newer-wins means a bench that is merely switched off is not rewound.
+V2_QUIET_S = 300.0
 #: The downgrade mirror's cadence. DG1's bound is 15 minutes of replayed
 #: prints, and the replay at a downgrade is this interval PLUS how far the
 #: bench's last sync lagged its last print, plus any retry of a refused
@@ -151,6 +167,13 @@ _STATE_ARMS = (
       "updated_at")),
 )
 _WIDTH = max(len(c) for _s, _t, c in _STATE_ARMS)
+#: Every configuration's date, padded to the state arms' width so it rides
+#: in their read; and the same, alone, for a cycle with no state read.
+_CONFIG_DATES_ARM = ("SELECT 'cfg' AS src, machine_uid AS uid, updated_at AS c0"
+                     + "".join(", NULL AS c%d" % i for i in range(1, _WIDTH))
+                     + " FROM lem_machine_config")
+_CONFIG_DATES_SQL = ("SELECT 'cfg' AS src, machine_uid AS uid, updated_at AS c0 "
+                     "FROM lem_machine_config")
 
 
 #: The prefix proof's modulus (2^31 - 1, prime): each row's term is reduced
@@ -183,6 +206,30 @@ def _prefix_term(rid: str) -> str:
 
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def _local_moment(value) -> Optional[datetime]:
+    """A timestamp as a naive LOCAL datetime, or None when it is not one.
+
+    The current-state tables hold the bench's local wall time without an
+    offset (what v3.9 and LabStation write, and `bench_api.wall_ts` keeps);
+    `bench_cursor.last_seen` is UTC with its offset. Both are brought to the
+    server's local clock so they can be compared at all."""
+    text = str(value or "").strip()
+    if not text:
+        return None
+    try:
+        dt = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if dt.tzinfo is not None:
+        dt = dt.astimezone().replace(tzinfo=None)
+    return dt
+
+
+def _newest(values) -> Optional[datetime]:
+    moments = [m for m in (_local_moment(v) for v in values) if m is not None]
+    return max(moments) if moments else None
 
 
 def _sha(value) -> str:
@@ -313,6 +360,10 @@ class Bridge:
             "enabled": {"on": None, "why": "not checked yet"},
         }
         self.legacy_benches: Optional[int] = None
+        #: Of those, how many once synced v2 and have gone quiet (§ legacy_uids).
+        self.fell_back: Optional[int] = None
+        #: Configurations adopted from LabCore (`adopt_configs`), ever.
+        self.configs_adopted = 0
         self.replay_candidates = 0
 
     # ── plumbing ──
@@ -379,6 +430,10 @@ class Bridge:
         if now >= self._next["pull"]:
             self._next["pull"] = now + self.pull_every
             ran["pull"] = self.pull()
+            if not self.legacy_benches:
+                # No state read to ride in: a configuration a bench saved
+                # into LabCore is still looked for, once a minute.
+                ran["configs"] = self.adopt_configs()
         if now >= self._next["mirror"]:
             self._next["mirror"] = now + self.mirror_every
             ran["mirror"] = self.mirror_cursors()
@@ -546,24 +601,57 @@ class Bridge:
         return {"ok": True, "renumbered": True, "gen": new}
 
     # ── in: state ──
+    def _benches(self) -> Tuple[List[str], Dict[str, Optional[datetime]]]:
+        """(the uids whose state is read through LabCore, and of those the
+        ones that once synced v2 -> when LEM last heard from them).
+
+        Read: registered, not retired, and NOT reporting v2 - never synced
+        v2, or synced it and has been quiet for longer than `V2_QUIET_S`.
+        The second half is new (2026-12-11): since LabStation 1.9 every bench
+        runs the LEM module LabStation ships, which checks in through LabCore
+        only, and nine benches that had synced v2 were frozen on the floor at
+        the minute they switched. A v2 row with no `last_seen` proves nothing
+        about now, so it does not count as reporting."""
+        store = self.store
+        now = self.clock()
+        heard: Dict[str, Optional[datetime]] = {}
+        for r in li._q(store, "SELECT machine_uid, last_seen FROM bench_cursor "
+                              "WHERE mode = 'v2'"):
+            uid = r.get("machine_uid")
+            if not uid:
+                continue
+            m = _local_moment(r.get("last_seen"))
+            if uid not in heard or (m is not None and (heard[uid] is None
+                                                       or m > heard[uid])):
+                heard[uid] = m
+        read, fell = [], {}
+        for r in li._q(store, "SELECT machine_uid FROM lem_machine_config "
+                              "WHERE retired_at IS NULL ORDER BY machine_uid"):
+            uid = r.get("machine_uid")
+            if not uid:
+                continue
+            if uid in heard:
+                last = heard[uid]
+                if last is not None and now - last.timestamp() <= V2_QUIET_S:
+                    continue                    # reporting: costs nothing
+                fell[uid] = last
+            read.append(uid)
+        return read, fell
+
     def legacy_uids(self) -> List[str]:
-        """Registered, not retired, and never synced v2."""
-        rows = li._q(self.store,
-                     "SELECT machine_uid FROM lem_machine_config WHERE "
-                     "retired_at IS NULL AND machine_uid NOT IN (SELECT "
-                     "machine_uid FROM bench_cursor WHERE mode = 'v2') "
-                     "ORDER BY machine_uid")
-        return [r["machine_uid"] for r in rows if r.get("machine_uid")]
+        """Registered, not retired, and not reporting v2 (`_benches`)."""
+        return self._benches()[0]
 
     def state_pull(self) -> dict:
         store = self.store
         try:
             self._ensure()
-            uids = self.legacy_uids()
+            uids, fell = self._benches()
         except li.ImportFailed as exc:
             self._note("state", last_error=str(exc))
             return {"ok": False, "error": str(exc)}
         self.legacy_benches = len(uids)
+        self.fell_back = len(fell)
         if not uids:
             self._note("state", last_ok_at=_now_iso(), last_error=None)
             return {"ok": True, "skipped": "no legacy benches", "reads": 0}
@@ -575,6 +663,10 @@ class Bridge:
                         "WHERE machine_uid IN (%s)" % (
                             src, ", ".join("%s AS c%d" % (c, i) for i, c in
                                            enumerate(padded)), table, marks))
+        # The configurations' dates ride in the same read: every row, two
+        # columns, so a bench registered or edited at LabStation is found
+        # within one cycle at no extra op (`adopt_configs`).
+        arms.append(_CONFIG_DATES_ARM)
         sql = " UNION ALL ".join(arms)
         try:
             res = self.labcore.read_sql(sql, uids * len(_STATE_ARMS))
@@ -589,17 +681,40 @@ class Bridge:
             got.setdefault(r.get("src"), {}).setdefault(r.get("uid"), []).append(r)
         try:
             with store.transaction():
-                changed = self._apply_state(got, uids)
+                changed = self._apply_state(got, fell)
         except Exception as exc:                        # noqa: BLE001
             self._note("state", last_error="the store: %s" % exc)
             return {"ok": False, "error": str(exc)}
         with self._lock:
-            self.info["state"].update(last_ok_at=_now_iso(), last_error=None)
             self.info["state"]["updated"] += changed
-        return {"ok": True, "updated": changed}
+        adopted = self.adopt_configs(
+            [{"uid": uid, "updated_at": rows[0].get("c0")}
+             for uid, rows in (got.get("cfg") or {}).items()])
+        if not adopted.get("ok"):
+            return {"ok": False, "updated": changed,
+                    "error": adopted.get("error")}
+        self._note("state", last_ok_at=_now_iso(), last_error=None)
+        return {"ok": True, "updated": changed,
+                "adopted": adopted.get("adopted", 0)}
 
-    def _apply_state(self, got, uids) -> int:
+    @staticmethod
+    def _lands(theirs: Optional[datetime], mine: Optional[datetime],
+               last_v2: Optional[datetime]) -> bool:
+        """Newer wins, for a bench that once synced v2: LabCore's row lands
+        only if it is at least as new as the store's row AND as the bench's
+        last v2 sync. A row LabCore cannot date is not proof of anything
+        unless the store holds nothing to lose."""
+        floor = max([m for m in (mine, last_v2) if m is not None], default=None)
+        if floor is None:
+            return True
+        return theirs is not None and theirs >= floor
+
+    def _apply_state(self, got, fell=None) -> int:
+        """Write what LabCore said into the store. A bench that never synced
+        v2 has one writer, LabCore, and is copied; one in `fell` has had two
+        (`_lands`)."""
         store = self.store
+        fell = fell or {}
         changed = 0
         for src, table, cols in _STATE_ARMS:
             arm = got.get(src) or {}
@@ -613,6 +728,11 @@ class Bridge:
                         key=lambda v: str(v[0]))
                     if want == have:
                         continue
+                    at = cols.index("updated_at")
+                    if uid in fell and not self._lands(
+                            _newest(v[at] for v in want),
+                            _newest(v[at] for v in have), fell[uid]):
+                        continue
                     li._x(store, "DELETE FROM lem_machine_specs WHERE "
                                  "machine_uid = ?", [uid])
                     for v in want:
@@ -622,11 +742,18 @@ class Bridge:
                                          ", ".join("?" * len(cols))), [uid] + v)
                     changed += 1
                 continue
+            # The column that dates the row: the heartbeat is its poll.
+            at = cols.index("last_poll" if src == "beat" else "updated_at")
             for uid, rows in arm.items():
                 want = [rows[0].get("c%d" % i) for i in range(len(cols))]
                 have = li._q(store, "SELECT %s FROM %s WHERE machine_uid = ?"
                              % (", ".join(cols), table), [uid])
                 if have and [have[0].get(c) for c in cols] == want:
+                    continue
+                if uid in fell and not self._lands(
+                        _local_moment(want[at]),
+                        _local_moment(have[0].get(cols[at])) if have else None,
+                        fell[uid]):
                     continue
                 li._x(store, "INSERT INTO %s (machine_uid, %s) VALUES (?, %s) "
                              "ON CONFLICT(machine_uid) DO UPDATE SET %s" % (
@@ -636,6 +763,130 @@ class Bridge:
                                            for c in cols)), [uid] + want)
                 changed += 1
         return changed
+
+    # ── in: configurations a bench saved into LabCore ──
+    def adopt_configs(self, dated: Optional[List[dict]] = None) -> dict:
+        """Bring into the store each configuration LabCore holds that the
+        store lacks, or holds an older copy of. `dated` is [{uid,
+        updated_at}] from the state read; None asks LabCore for it (one
+        read, used when there is no state read to ride in).
+
+        LabStation's module saves a bench's configuration into LabCore and
+        never into LEM, and the bridge only ever projected LEM's copy OUT:
+        T7 Coolant and Particle Count checked in every 30 s and did not exist
+        in LEM, and ten of eighteen configurations LEM held were older than
+        the bench's - a web edit of one would have projected the stale copy
+        back over the bench's mappings.
+
+        Never adopted: a retired machine (a person brings it back); one LEM
+        deleted whose delete has not reached LabCore yet (it would rise from
+        the dead); one with an outbox change still on its way (adopting under
+        it would leave LabCore and the projection state disagreeing once it
+        lands); and an equal or older copy (LEM's own unprojected edit is
+        newer, and stays). The full configuration is fetched only for what
+        is adopted. Adopting marks it projected: LabCore already holds it,
+        so it does not bounce back."""
+        store = self.store
+        if dated is None:
+            try:
+                res = self.labcore.read_sql(_CONFIG_DATES_SQL)
+            except Exception as exc:                    # noqa: BLE001
+                res = {"error": "%s: %s" % (type(exc).__name__, exc)}
+            why = refusal_of(res)
+            if why is not None:
+                self._note("state", last_error=why)
+                return {"ok": False, "error": why}
+            dated = [{"uid": r.get("uid"), "updated_at": r.get("c0")}
+                     for r in res.get("rows") or []]
+        try:
+            mine = {r["machine_uid"]: r for r in li._q(
+                store, "SELECT machine_uid, updated_at, retired_at FROM "
+                       "lem_machine_config")}
+            known = set()
+            for r in li._q(store, "SELECT pk FROM projection_state WHERE "
+                                  "table_name = 'lem_machine_config'"):
+                try:
+                    known.add(json.loads(r["pk"])[0])
+                except (ValueError, TypeError, IndexError):
+                    continue
+            moving = set()
+            for r in li._q(store, "SELECT sql, args FROM projection_outbox "
+                                  "WHERE landed_at IS NULL AND table_name = "
+                                  "'lem_machine_config'"):
+                if r.get("sql") == CURSOR_MIRROR_SQL:
+                    continue                    # one key, never the config
+                try:
+                    moving.add(json.loads(r.get("args") or "[]")[0])
+                except (ValueError, TypeError, IndexError):
+                    continue
+        except li.ImportFailed as exc:
+            self._note("state", last_error=str(exc))
+            return {"ok": False, "error": str(exc)}
+        need = []
+        for d in dated:
+            uid = d.get("uid")
+            if not uid or uid in moving:
+                continue
+            here = mine.get(uid)
+            if here is None:
+                if uid not in known:
+                    need.append(uid)
+                continue
+            if here.get("retired_at"):
+                continue
+            theirs = _local_moment(d.get("updated_at"))
+            held = _local_moment(here.get("updated_at"))
+            if theirs is not None and (held is None or theirs > held):
+                need.append(uid)
+        if not need:
+            return {"ok": True, "adopted": 0}
+        try:
+            res = self.labcore.read_sql(
+                "SELECT machine_uid, title, config, updated_at, updated_by FROM "
+                "lem_machine_config WHERE machine_uid IN (%s)" % ", ".join(
+                    "?" * len(need)), list(need))
+        except Exception as exc:                        # noqa: BLE001
+            res = {"error": "%s: %s" % (type(exc).__name__, exc)}
+        why = refusal_of(res)
+        if why is not None:
+            self._note("state", last_error=why)
+            return {"ok": False, "error": why}
+        rows = [r for r in res.get("rows") or [] if r.get("machine_uid") in need]
+        try:
+            with store.transaction():
+                for r in rows:
+                    li._x(store, "INSERT INTO lem_machine_config (machine_uid, "
+                                 "title, config, updated_at, updated_by) VALUES "
+                                 "(?, ?, ?, ?, ?) ON CONFLICT(machine_uid) DO "
+                                 "UPDATE SET title = excluded.title, config = "
+                                 "excluded.config, updated_at = "
+                                 "excluded.updated_at, updated_by = "
+                                 "excluded.updated_by",
+                          [r["machine_uid"], r.get("title") or r["machine_uid"],
+                           r.get("config"), r.get("updated_at"),
+                           r.get("updated_by")])
+                projected = projection_rows(store, "lem_machine_config")
+                if projected is None:
+                    raise li.ImportFailed("could not read lem_machine_config "
+                                          "back to mark what was adopted")
+                for r in rows:
+                    pk = json.dumps([r["machine_uid"]], default=str)
+                    if pk not in projected:
+                        continue
+                    li._x(store, "INSERT INTO projection_state (table_name, pk, "
+                                 "sha) VALUES ('lem_machine_config', ?, ?) ON "
+                                 "CONFLICT(table_name, pk) DO UPDATE SET sha = "
+                                 "excluded.sha", [pk, _sha(projected[pk][1])])
+        except Exception as exc:                        # noqa: BLE001
+            self._note("state", last_error="the store: %s" % exc)
+            return {"ok": False, "error": str(exc)}
+        for r in rows:
+            logger.info("bridge: adopted the configuration of %s (%s) saved "
+                        "into LabCore at %s by %s", r["machine_uid"],
+                        r.get("title"), r.get("updated_at"), r.get("updated_by"))
+        with self._lock:
+            self.configs_adopted += len(rows)
+        return {"ok": True, "adopted": len(rows)}
 
     # ── out: projection ──
     def project(self) -> dict:
@@ -792,6 +1043,8 @@ class Bridge:
             info = json.loads(json.dumps(self.info, default=str))
         return {"on": info["enabled"]["on"], "why_off": info["enabled"]["why"],
                 "legacy_benches": self.legacy_benches,
+                "fell_back": self.fell_back,
+                "configs_adopted": self.configs_adopted,
                 "outbox": info["outbox"], "pull": info["pull"],
                 "state": info["state"], "mirror": info["mirror"],
                 "replay_candidates": self.replay_candidates,
