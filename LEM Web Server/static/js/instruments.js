@@ -34,6 +34,13 @@
     const page = $('main');
     const hasQuality = page && page.dataset.hasQuality === 'true';
     const MAP = !!(page && page.dataset.view === 'map');
+    // Compact (2026-12-11): the same list, a pill a machine. The address
+    // keeps it through every chip, tile and Back, as it keeps the filter.
+    const COMPACT = !!(page && page.dataset.view === 'compact');
+    const viewUrl = (v) => {
+        const q = L.viewQuery(v);
+        return !COMPACT ? q : q ? '?view=compact&' + q.slice(1) : '?view=compact';
+    };
     const M = () => (MAP ? window.LEMFloorMap : null);
     /** The view the Needs-you tiles answer to: the map's own when on the map. */
     const tileView = () => (M() ? { filter: '', level: '', cause: M().view().cause } : view);
@@ -132,7 +139,7 @@
         if (w.next) kids.push(h('span', { className: 't-next' }, w.next));
         kids.push(h('span', { className: 't-link' }, w.link));
         const href = M() ? M().tileHref(t.key, w.active)
-            : w.active ? '/' + L.viewQuery({ filter: '', level: view.level, cause: '' }) : t.href;
+            : w.active ? '/' + viewUrl({ filter: '', level: view.level, cause: '' }) : t.href;
         return h('a', { className: 'ntile' + (current ? ' current' : ''), href,
                         'aria-current': w.active ? 'true' : null,
                         'data-testid': 'needs-tile', 'data-key': t.key }, ...kids);
@@ -227,10 +234,13 @@
     function renderCards(rows, now) {
         const MOD = window.LEMModules;
         const when = (iso) => L.when(iso, Date.now());
+        const one = COMPACT ? (r) => MOD.pillEl(r, { when }) : (r) => MOD.moduleEl(r, { when });
+        $('inst-cards').classList.toggle('is-compact', COMPACT);
         $('inst-cards').replaceChildren(...MOD.groups(rows).map(g => h('section', { className: 'mgroup igroup s-' + g.state, 'aria-label': g.word },
             h('h3', { className: 'mgroup-h igroup-h' }, h('span', { className: 'mgroup-dot', 'aria-hidden': 'true' }),
               h('span', {}, g.word), h('span', { className: 'mgroup-n igroup-n' }, String(g.rows.length))),
-            h('div', { className: 'mgrid igrid' }, ...g.rows.map(r => MOD.moduleEl(r, { when }))))));
+            h('div', { className: COMPACT ? 'pilllist igrid' : 'mgrid igrid' }, ...g.rows.map(one)))));
+        if (COMPACT) return;
         // a card somebody pinned open stays open across the redraw
         if (window.LEMCheckCard) {
             window.LEMCheckCard.carry((uid) => $('inst-cards').querySelector('.mod[data-uid="' + CSS.escape(uid) + '"]'));
@@ -247,7 +257,7 @@
         const hint = $('mod-hint');
         if (hint) hint.hidden = asTable;
         const art = $('art-switch');
-        if (art) art.hidden = asTable;   // the Maintenance table has no pictures
+        if (art) art.hidden = asTable || COMPACT;   // the Maintenance table and Compact have no pictures
         if (asTable) {
             $('inst-rows').replaceChildren(...rows.map(r => rowEl(r, now)));
             $('inst-cards').replaceChildren();
@@ -296,7 +306,7 @@
     function go(next) {
         view = Object.assign({ filter: '', level: '', cause: '' }, next || {});
         unknown = '';
-        const url = '/' + L.viewQuery(view);
+        const url = '/' + viewUrl(view);
         if (location.pathname + location.search !== url) history.pushState(view, '', url);
         renderNeeds();
         renderChips();

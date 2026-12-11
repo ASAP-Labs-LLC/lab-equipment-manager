@@ -15,7 +15,8 @@
 {% block topbar %}
   <h1 class="bar-title">Instruments</h1>
   <nav class="seg seg-lg view-seg" aria-label="Instruments view" data-testid="view-seg">
-    <a href="/"{% if view != 'map' %} aria-current="page"{% endif %} data-testid="view-list">List</a>
+    <a href="/"{% if view == 'list' %} aria-current="page"{% endif %} data-testid="view-list">List</a>
+    <a href="/?view=compact"{% if view == 'compact' %} aria-current="page"{% endif %} data-testid="view-compact">Compact</a>
     <a href="/?view=map"{% if view == 'map' %} aria-current="page"{% endif %} data-testid="view-map">Floor map</a>
   </nav>
   <span class="spacer"></span>
@@ -125,7 +126,7 @@
       <div class="chips" role="group" aria-label="Show" id="inst-chips" data-testid="inst-chips"></div>
       <span class="spacer"></span>
       <span class="caption" id="inst-shown" role="status"></span>
-      <span class="caption mod-hint" id="mod-hint" data-testid="mod-hint">Hover a module for its checks. Click to keep them open.</span>
+      <span class="caption mod-hint" id="mod-hint" data-testid="mod-hint">{% if view == 'compact' %}Hover a machine for its checks. Click to open it.{% else %}Hover a module for its checks. Click to keep them open.{% endif %}</span>
       {#- Icons or Photos (v5): kept per browser; modules.js runs it -#}
       <div class="seg art-seg" role="radiogroup" aria-label="Machine pictures" data-art-switch id="art-switch" data-testid="art-switch">
         <button type="button" role="radio" data-art="icon" aria-checked="false" title="A drawing of each machine">Icons</button>

@@ -197,8 +197,9 @@
                     h('i', { 'aria-hidden': 'true' }), rd.off_line.word) : null));
         const body = h('div', { className: 'mod-body' }, photoEl(r, opt.art), boxesEl(r));
         const benchWhen = b.at ? opt.when(b.at) : '';
+        const note = noteText(r), whole = noteTitle(r);
         const foot = h('div', { className: 'mod-foot' },
-            h('span', { className: 'mod-note', text: rd.detail || rd.reason || '' }),
+            h('span', { className: 'mod-note', text: note, title: whole && whole !== note ? whole : null }),
             h('span', { className: 'mod-when', text: lq.at ? 'Last QC ' + opt.when(lq.at)
                 : (b.word || '') + (benchWhen ? ' ' + benchWhen : '') }));
         const el = h('article', { className: 'mod irow s-' + rd.state, 'data-state': rd.state, 'data-uid': r.uid,
@@ -209,6 +210,71 @@
             root.LEMCheckCard.attach(el, () => cardOf(r, opt.when), opt.when, { pin: true });
         }
         return el;
+    }
+
+    // ── Compact: a pill a machine ─────────────────────────────────────────
+    // Ryan, 2026-12-11: "a simple pill with the name of the machine and the
+    // 3 little status pills inline, so it looks like a flight list compact
+    // and stacked (overall status to the left of the name in the pill)".
+    // The whole pill is the link to the record; hover shows its checks.
+    function pillLabel(r) {
+        const rd = (r && r.readiness) || {};
+        const parts = [r && r.title, rd.word, rd.off_line && rd.off_line.word];
+        for (const b of (r && r.boxes) || []) parts.push(b.label + ' ' + (b.word || ''));
+        return parts.filter(Boolean).join(', ');
+    }
+    function pillEl(r, o) {
+        const opt = Object.assign({ when: (s) => s, hover: true }, o || {});
+        const rd = r.readiness || {};
+        const whole = noteTitle(r);
+        const el = h('a', { className: 'pill irow s-' + rd.state, href: r.href, draggable: 'false',
+                            'data-state': rd.state, 'data-uid': r.uid, 'data-testid': 'inst-row',
+                            'data-off-line': rd.off_line ? '1' : null,
+                            'aria-label': pillLabel(r), title: whole || null },
+            h('span', { className: 'mod-pill pill-state s-' + rd.state, 'aria-hidden': 'true' },
+                h('i', {}), rd.word || ''),
+            h('span', { className: 'pill-name', 'aria-hidden': 'true', text: r.title }),
+            rd.off_line ? h('span', { className: 'mod-pill pill-off s-off_line', 'aria-hidden': 'true' },
+                h('i', {}), rd.off_line.word) : null,
+            h('span', { className: 'pill-boxes', 'aria-hidden': 'true' }, ...(r.boxes || []).map(b =>
+                h('span', { className: 'box pill-box t-' + (b.tone || 'none'), title: b.label + ': ' + (b.word || ''),
+                            text: b.label }))));
+        if (opt.hover && root.LEMCheckCard) {
+            root.LEMCheckCard.attach(el, () => cardOf(r, opt.when), opt.when, { pin: false });
+        }
+        return el;
+    }
+
+    // ── the note under a module ───────────────────────────────────────────
+    // Ryan, 2026-12-11, on live v5.0.0: "the QC due text is massive". The
+    // readiness sentence names every owed check by its full test title (GC 1:
+    // five ASTM D2887 titles, 350 characters). On a module the checks say
+    // their short names (IBP, 10%), and past three only how many; the whole
+    // sentence stays on hover. Anything else in the sentence is untouched.
+    const OWED_WORDS = ['QC due', 'No verdict yet'];
+    const NOTE_NAMES_MAX = 3;
+    function noteTitle(r) {
+        const rd = (r && r.readiness) || {};
+        return String(rd.detail || rd.reason || '');
+    }
+    function joinNames(names) {
+        return names.length < 2 ? (names[0] || '')
+            : names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1];
+    }
+    function noteText(r) {
+        const whole = noteTitle(r);
+        if (!whole || !r || !Array.isArray(r.checks)) return whole;
+        return whole.split(' · ').map((part) => {
+            for (const word of OWED_WORDS) {
+                if (part.slice(0, word.length + 4).toLowerCase() !== (word + ' on ').toLowerCase()) continue;
+                const names = r.checks.filter(c => c && c.word === word)
+                    .map(c => String(c.name || c.test || '').trim()).filter(Boolean);
+                if (!names.length) return part;
+                return part.slice(0, word.length) + ' on '
+                    + (names.length > NOTE_NAMES_MAX ? names.length + ' checks' : joinNames(names));
+            }
+            return part;
+        }).join(' · ');
     }
 
     // ── the Icons / Photos switch ─────────────────────────────────────────
@@ -265,8 +331,8 @@
         else bindArt();
     }
 
-    const api = { MAX_SCALE, MIN_SCALE, GROUP_ORDER, ART_DEFAULT, fitGrid, scale, fmt, resultTone,
-                  makeModel, serialText, groups, moduleEl, cardOf, artMode, artOf, savedArt, setArt };
+    const api = { MAX_SCALE, MIN_SCALE, GROUP_ORDER, ART_DEFAULT, noteText, noteTitle, fitGrid, scale, fmt, resultTone,
+                  makeModel, serialText, groups, moduleEl, pillEl, pillLabel, cardOf, artMode, artOf, savedArt, setArt };
     root.LEMModules = api;
     if (typeof module !== 'undefined' && module && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

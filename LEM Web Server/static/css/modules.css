@@ -127,6 +127,11 @@
     font-size: 0.893em; color: var(--text-muted);
 }
 .mod-note { min-width: 0; overflow-wrap: anywhere; }
+/* never more than two lines on the list, whatever the sentence (the whole of
+   it is the note's title); the wall keeps its one line, below */
+.modlist .mod-note {
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
+}
 .mod.s-ok_but .mod-note { color: var(--warn-text); }
 .mod.s-not_ok .mod-note { color: var(--bad); }
 .mod-when { flex: none; white-space: nowrap; }
@@ -315,9 +320,47 @@ body.wall-open { overflow: hidden; }
 /* a phone draws each check as a card; the photo would crowd the name */
 @media (max-width: 699px) { .tbl.qx .q-photo { display: none; } }
 
-/* A phone: the Fullscreen button is its icon (its name is its aria-label),
-   so the page's own name in the topbar is never cut to "Instru…". */
-@media (max-width: 520px) {
+/* A phone or a tablet: the Fullscreen button is its icon (its name is its
+   aria-label), so the page's own name in the topbar is never cut to
+   "Instru…" and the three views (List, Compact, Floor map) fit at 820px. */
+@media (max-width: 1099px) {
     .fs-open span { display: none; }
     .fs-open { padding-inline: 0.7em; min-width: 44px; justify-content: center; }
+}
+
+/* ── Compact (2026-12-11): a pill a machine, stacked like a flight list ──
+   Ryan: "a simple pill with the name of the machine and the 3 little status
+   pills inline ... (overall status to the left of the name in the pill)".
+   Its state pill is the module's; QC PM CAL are the module's boxes, small. */
+.pilllist {
+    display: grid; gap: 6px 12px;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+}
+.pill {
+    box-sizing: border-box; min-width: 0; min-height: 40px;
+    display: flex; align-items: center; gap: 10px;
+    padding: 4px 6px 4px 5px; border-radius: 999px; font-size: 14px;
+    background: var(--bg-card); color: var(--text); text-decoration: none;
+    border: 1.5px solid var(--border-strong);
+    transition: border-color var(--t-fast) var(--ease-std);
+}
+.pill.s-ok { border-color: var(--sol-good); }
+.pill.s-ok_but { border-color: var(--sol-warn); }
+.pill.s-not_ok { border-color: var(--sol-bad); }
+.pill.s-cant_tell, .pill.s-no_qc { border-style: dashed; }
+.pill:hover, .pill.cc-open { border-color: color-mix(in srgb, var(--border-strong) 80%, var(--text)); }
+.pill.s-ok:hover, .pill.s-ok.cc-open { border-color: color-mix(in srgb, var(--sol-good) 80%, var(--text)); }
+.pill.s-ok_but:hover, .pill.s-ok_but.cc-open { border-color: color-mix(in srgb, var(--sol-warn) 80%, var(--text)); }
+.pill.s-not_ok:hover, .pill.s-not_ok.cc-open { border-color: color-mix(in srgb, var(--sol-bad) 80%, var(--text)); }
+.pill:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pill .mod-pill { flex: none; font-size: 12px; }
+.pill-state { min-width: 6.2em; }
+.pill-name {
+    flex: 1 1 auto; min-width: 0; font-weight: 650;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.pill-boxes { flex: none; display: inline-flex; gap: 4px; }
+.pill-box { padding: 3px 7px; border-radius: 999px; font-size: 11px; line-height: 1.2; }
+@media (max-width: 1099px) {
+    .pill { min-height: 44px; }
 }

@@ -129,7 +129,7 @@ def _open(d, base, path="/", size=(1440, 900), theme="dark", art="icon"):
     else:
         d.execute_script("localStorage.setItem('lem.art', arguments[0])", art)
     d.get(base + path)
-    assert _wait(lambda: d.execute_script("return document.querySelectorAll('.mod').length")), "no module drew"
+    assert _wait(lambda: d.execute_script("return document.querySelectorAll('.mod, .pill').length")), "no module drew"
 
 
 def _sign_in(d, base):
@@ -406,3 +406,82 @@ def test_a_photo_the_store_would_refuse_is_refused_before_sending(drv, server, t
     err = _wait(lambda: drv.find_element(By.ID, "photo-err").text)
     assert "PNG, JPEG or WebP" in err
     assert drv.execute_script("return document.getElementById('photo-sheet').open"), "the sheet stays open"
+
+
+# ── v5.0.1 (Ryan, 2026-12-11, on live v5.0.0) ────────────────────────────
+
+PILLS = """
+const rows = [...document.querySelectorAll('#inst-cards .pill')];
+return rows.map(p => {
+  const r = p.getBoundingClientRect(), st = p.querySelector('.pill-state').getBoundingClientRect(),
+        nm = p.querySelector('.pill-name').getBoundingClientRect();
+  const boxes = [...p.querySelectorAll('.pill-box')];
+  return {uid: p.dataset.uid, href: p.getAttribute('href'), h: r.height, tag: p.tagName,
+          label: p.getAttribute('aria-label'), boxes: boxes.map(b => b.textContent),
+          stateLeftOfName: st.right <= nm.left + 0.5,
+          inline: [st, nm, ...boxes.map(b => b.getBoundingClientRect())].every(b => b.top >= r.top - 0.5 && b.bottom <= r.bottom + 0.5),
+          nameFits: p.querySelector('.pill-name').scrollWidth <= p.querySelector('.pill-name').clientWidth + 0.5
+                    || p.getAttribute('aria-label').startsWith(p.querySelector('.pill-name').textContent),
+          inside: [...p.children].every(c => { const b = c.getBoundingClientRect(); return b.left >= r.left - 0.5 && b.right <= r.right + 0.5; })};
+});
+"""
+
+
+@pytest.mark.parametrize("size", [(1440, 900), (820, 1180), (390, 844)], ids=lambda s: "%dx%d" % s)
+def test_compact_is_a_flight_list_of_pills(drv, server, size):
+    """Ryan, 2026-12-11: "make 3 modes, List - as is rn, list compact (which
+    would be the simple pill), then floor map". A pill a machine: its state
+    on the left of its name, QC PM CAL inline after it, one line, a link."""
+    _open(drv, server.base, "/?view=compact", size=size, art=None)
+    assert _wait(lambda: drv.execute_script("return document.querySelectorAll('#inst-cards .pill').length")) == server.count
+    pills = drv.execute_script(PILLS)
+    for p in pills:
+        assert p["tag"] == "A" and p["href"].startswith("/instruments/"), p
+        assert p["boxes"] == ["QC", "PM", "CAL"], p
+        assert p["stateLeftOfName"] and p["inline"] and p["inside"] and p["nameFits"], p
+        assert p["h"] <= (56 if size[0] < 1100 else 44), p          # compact: one line, a finger's height on a tablet
+        assert p["label"].split(", ")[0] and "QC " in p["label"], p
+    # the page says which view it is, and has no pictures to switch
+    assert drv.execute_script("return document.querySelector('[data-testid=view-compact]').getAttribute('aria-current')") == "page"
+    assert drv.execute_script("return document.getElementById('art-switch').hidden") is True
+    assert drv.execute_script("return document.querySelectorAll('#inst-cards .mod').length") == 0
+    assert drv.execute_script("return document.documentElement.scrollWidth - innerWidth") <= 0
+
+
+def test_compact_keeps_itself_across_a_chip_and_list_stays_modules(drv, server):
+    from selenium.webdriver.common.by import By
+    _open(drv, server.base, "/?view=compact", art=None)
+    assert _wait(lambda: drv.execute_script("return document.querySelectorAll('#inst-cards .pill').length"))
+    chip = drv.find_elements(By.CSS_SELECTOR, "#inst-chips button, #inst-chips a")[1]
+    chip.click()
+    assert _wait(lambda: "view=compact" in drv.current_url), drv.current_url
+    assert drv.execute_script("return document.querySelectorAll('#inst-cards .mod').length") == 0
+    drv.find_element(By.CSS_SELECTOR, "[data-testid=view-list]").click()
+    assert _wait(lambda: drv.execute_script("return document.querySelectorAll('#inst-cards .mod').length") == server.count)
+    assert drv.execute_script("return document.querySelectorAll('#inst-cards .pill').length") == 0
+
+
+NOTE = """
+const astm = n => 'ASTM D2887/D86 - Distillation in Petroleum Products, ' + n;
+const names = ['IBP', '10% Recovery', '50% Recovery', '90% Recovery', 'FBP'];
+const r = {uid: 'x-1', title: 'Agilent GC 1', href: '/instruments/x-1',
+  readiness: {state: 'ok_but', word: 'Attention', detail: 'QC due on ' + names.map(astm).join(', ')},
+  checks: names.map(n => ({name: n.split(' ')[0], test: astm(n), word: 'QC due', key: 'due'})),
+  boxes: [{label: 'QC', word: 'Due', tone: 'warn'}, {label: 'PM', word: 'Not set', tone: 'none'}, {label: 'CAL', word: 'Not set', tone: 'none'}],
+  profile: {}, bench: {}, last_qc: {}};
+const el = LEMModules.moduleEl(r, {hover: false});
+document.querySelector('#inst-cards .mgrid').prepend(el);
+const n = el.querySelector('.mod-note'), lh = parseFloat(getComputedStyle(n).lineHeight);
+return {text: n.textContent, title: n.title, lines: Math.round(n.getBoundingClientRect().height / lh)};
+"""
+
+
+def test_the_qc_note_is_short_and_never_more_than_two_lines(drv, server):
+    """Ryan, 2026-12-11: "the QC due text is massive". GC 1's note named its
+    five D2887 checks by their full ASTM titles."""
+    _open(drv, server.base)
+    assert _wait(lambda: drv.execute_script("return document.querySelectorAll('#inst-cards .mod').length"))
+    got = drv.execute_script(NOTE)
+    assert got["text"] == "QC due on 5 checks", got
+    assert got["title"].startswith("QC due on ASTM D2887/D86"), got
+    assert got["lines"] <= 2, got

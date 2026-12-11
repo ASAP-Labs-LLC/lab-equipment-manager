@@ -81,7 +81,7 @@ ROUND = "a1b2c3d4e5f6"
 
 #: Every page (ia-final §1), and the states of them a person meets: the
 #: missing record, the sign-in page, a round's editor, a new standard.
-PAGES = ["/", "/?view=map", "/instruments/gc-1", "/instruments/pac-flash-2", "/instruments/no-such-bench",
+PAGES = ["/", "/?view=compact", "/?view=map", "/instruments/gc-1", "/instruments/pac-flash-2", "/instruments/no-such-bench",
          "/checklists/opening", "/checklists/closing", "/checklists/edit", "/checklists/edit/" + ROUND,
          "/checklists/edit/new?slot=closing", "/checklists/trends",
          "/quality", "/quality/trends", "/quality/standards", "/quality/standards/" + demo_floor.STANDARD,

@@ -152,5 +152,52 @@ check('no profile at all', M.serialText(null), 'No serial number yet');
     check('nothing saved, or junk: Photos', [M.artMode(null), M.artMode(''), M.artMode('3d')], ['photo', 'photo', 'photo']);
 }
 
+// ── the module's note is short (Ryan, 2026-12-11, on live v5.0.0: "the QC
+//    due text is massive"). GC 1's note named all five D2887 checks by their
+//    full ASTM titles: 350 characters under a 290px module.
+{
+    const astm = (n) => 'ASTM D2887/D86 - Distillation in Petroleum Products, ' + n;
+    const chk = (name, word) => ({ name, test: astm(name), word, key: word === 'QC due' ? 'due' : 'none' });
+    const gc = {
+        title: 'Agilent GC 1',
+        readiness: { state: 'ok_but',
+            detail: 'QC due on ' + ['10% Recovery', '50% Recovery', '90% Recovery', 'FBP'].map(astm).join(', ') + ' and ' + astm('IBP'),
+            reason: 'QC due: ' + ['10% Recovery', '50% Recovery', '90% Recovery', 'FBP', 'IBP'].map(astm).join(', ') },
+        checks: ['IBP', '10%', '50%', '90%', 'FBP'].map(n => chk(n, 'QC due')),
+    };
+    check('five owed checks: a count, not five ASTM titles', M.noteText(gc), 'QC due on 5 checks');
+    check('the whole sentence is kept for the hover', M.noteTitle(gc), gc.readiness.detail);
+    const two = { readiness: { detail: 'QC due on ' + astm('IBP') + ' and ' + astm('FBP') },
+                  checks: [chk('IBP', 'QC due'), chk('FBP', 'QC due'), chk('50%', 'Pass')] };
+    check('a few owed checks: their short names', M.noteText(two), 'QC due on IBP and FBP');
+    const mixed = { readiness: { detail: 'QC due on Density · no verdict yet on Vapour, Flash and Cloud and Pour · PM overdue since 3 Dec' },
+                    checks: [chk('Density', 'QC due'), chk('Vapour', 'No verdict yet'), chk('Flash', 'No verdict yet'),
+                             chk('Cloud', 'No verdict yet'), chk('Pour', 'No verdict yet')] };
+    check('each word keeps its own checks, and the rest of the sentence stays',
+          M.noteText(mixed), 'QC due on Density · no verdict yet on 4 checks · PM overdue since 3 Dec');
+    const first = { readiness: { detail: 'No verdict yet on ' + astm('IBP') }, checks: [chk('IBP', 'No verdict yet')] };
+    check('No verdict yet, first: capital kept', M.noteText(first), 'No verdict yet on IBP');
+    const other = { readiness: { detail: 'Out of spec on Flash Point (63.9, 58.1 to 62.3)' }, checks: [] };
+    check('a note that is not about owed QC is left alone', M.noteText(other), other.readiness.detail);
+    check('no detail: the reason', M.noteText({ readiness: { reason: 'Bench stopped' } }), 'Bench stopped');
+    check('an older server (no checks): the sentence unchanged', M.noteText({ readiness: { detail: 'QC due on Density' } }), 'QC due on Density');
+    check('nothing at all: empty', M.noteText({}), '');
+}
+
+// ── Compact: one pill a machine (Ryan, 2026-12-11: "a simple pill with the
+//    name of the machine and the 3 little status pills inline, so it looks
+//    like a flight list compact and stacked (overall status to the left of
+//    the name in the pill)") ─────────────────────────────────────────────
+{
+    const r = { title: 'Agilent GC 1', readiness: { state: 'ok_but', word: 'Attention' },
+                boxes: [{ label: 'QC', word: 'Due', tone: 'warn' }, { label: 'PM', word: 'Not set', tone: 'none' },
+                        { label: 'CAL', word: 'Not set', tone: 'none' }] };
+    check('a pill says what its colours say', M.pillLabel(r), 'Agilent GC 1, Attention, QC Due, PM Not set, CAL Not set');
+    check('off line rides beside the state',
+          M.pillLabel(Object.assign({}, r, { readiness: { state: 'ok', word: 'Ready', off_line: { word: 'Off line' } }, boxes: [] })),
+          'Agilent GC 1, Ready, Off line');
+    check('an older answer (no boxes): name and state', M.pillLabel({ title: 'X', readiness: { word: 'Stop' } }), 'X, Stop');
+}
+
 if (fails) { console.log(fails + ' failed'); process.exit(1); }
 console.log('modules.mjs: all passed');

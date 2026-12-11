@@ -1534,7 +1534,10 @@ def create_app(gateway, labcore_gateway=None,
         # ?view=map is the same page drawn as the floor plan (piece 12): the
         # same answer, the same Needs-you card, so the two views cannot
         # disagree. Anything else in ?view is the list.
-        view = "map" if (request.args.get("view") or "") == "map" else "list"
+        # three views (Ryan, 2026-12-11): List (the modules), Compact (a
+        # pill a machine) and the Floor map
+        asked = request.args.get("view") or ""
+        view = asked if asked in ("map", "compact") else "list"
         return render_template("instruments.html", nav="instruments", view=view,
                                data=_instruments_payload(),
                                # Fullscreen (v5) opens the modules wall over
