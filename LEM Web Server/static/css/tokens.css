@@ -197,3 +197,23 @@
     --e2: 0 2px 6px rgba(0, 0, 0, 0.55), 0 8px 20px rgba(0, 0, 0, 0.40);
     --e3: 0 12px 24px rgba(0, 0, 0, 0.60), 0 24px 56px rgba(0, 0, 0, 0.50);
 }
+
+/* ── LEM addition, not in GC hub's file: solid status (v5 modules) ─────
+   Ryan, 2026-12-10.
+   Green, yellow and red as SOLID fills with dark words, the same in both
+   themes ("tints fade into the background"). Every fill holds its words in
+   --sol-ink (--sol-muted-fg on the grey), and those pairs are checked as
+   text in tests/test_ui_contrast.py; the fills themselves are classed there
+   as marks that say nothing their words do not. */
+:root {
+    --sol-good:      #22c55e;
+    --sol-warn:      #facc15;
+    --sol-bad:       #ef4444;
+    --sol-ink:       #0d0d0d;
+    --sol-muted-bg:  #d4d4d8;
+    --sol-muted-fg:  #27272a;
+}
+:root[data-theme="dark"] {
+    --sol-muted-bg:  #333333;
+    --sol-muted-fg:  #e5e5e5;
+}

@@ -98,8 +98,8 @@
             // the 1080p cap, grown with the screen: a 4K TV at 100% is filled
             const fit = MOD.fitGrid(list.length, W, H,
                 Object.assign({ maxScale: MOD.MAX_SCALE * Math.max(1, W / 1856) }, BASE));
-            const sig = JSON.stringify([list.map(r => [r.uid, r.title, r.readiness, r.boxes, r.profile, r.photo,
-                                                      r.checks, r.last_qc, r.bench]),
+            const sig = JSON.stringify([MOD.savedArt(), list.map(r => [r.uid, r.title, r.readiness, r.boxes, r.profile,
+                                                      r.photo, r.icon, r.checks, r.last_qc, r.bench]),
                                         fit.cols, fit.rows, Math.round(fit.scale * 1000)]);
             $('wm-empty').hidden = list.length > 0;
             grid.style.setProperty('--cols', String(fit.cols));
@@ -166,6 +166,9 @@
             abandonOverdue(now);
             if (now - lastRefresh > REFRESH_MS) refresh();
         }
+
+        // Icons / Photos changed (this switch or the list's): redraw now
+        document.addEventListener('lem:art', () => { if (shown) drawGrid(true); });
 
         let resizeT = null;
         window.addEventListener('resize', () => {

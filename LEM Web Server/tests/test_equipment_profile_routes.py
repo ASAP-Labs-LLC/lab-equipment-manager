@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import io
+from pathlib import Path
 
 import pytest
 
@@ -20,6 +21,7 @@ from labcore_gateway import FakeLabCoreGateway
 from live_presence import LivePresence
 from web_app import create_app
 
+ROOT = Path(__file__).resolve().parent.parent
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
 JPG = b"\xff\xd8\xff\xe0" + b"\x00" * 64
 
@@ -233,6 +235,28 @@ class TestThePayload:
             assert set(r["profile"]) == {"manufacturer", "model", "serial_number", "credit"}
             assert "photo" in r
 
+    def test_every_row_has_its_machine_drawing(self, seeded):
+        """The drawing a module shows when it shows no photo (Icons, the
+        default; Photos with no photo uploaded): always a file that exists."""
+        app, _ = seeded
+        body = app.test_client().get("/api/ui/instruments").get_json()
+        for r in body["instruments"]:
+            assert r["icon"].startswith("/static/img/machines/") and r["icon"].endswith(".svg"), r["icon"]
+            assert (ROOT / r["icon"].lstrip("/")).is_file(), r["icon"]
+        got = app.test_client().get(body["instruments"][0]["icon"])
+        assert got.status_code == 200 and got.mimetype == "image/svg+xml"
+
+    def test_the_details_choose_the_drawing(self, seeded):
+        app, _ = seeded
+        c = signed_in(app)
+        r = c.post("/api/ui/instruments/gc-1/profile",
+                   json={"manufacturer": "Anton Paar", "model": "SVM 3001", "serial_number": ""})
+        assert r.status_code == 200, r.get_data(as_text=True)
+        assert r.get_json()["icon"] == "/static/img/machines/svm3001.svg"
+        anon = app.test_client()
+        assert payload_row(anon, "gc-1")["icon"] == "/static/img/machines/svm3001.svg"
+        assert anon.get("/api/ui/instruments/gc-1").get_json()["icon"] == "/static/img/machines/svm3001.svg"
+
     def test_removing_the_instrument_takes_its_profile_and_photo(self, seeded, tmp_path):
         app, gw = seeded
         c = signed_in(app)
@@ -259,3 +283,4 @@ class TestTheQcPage:
         for r in rows:
             assert "photo" in r
             assert r["photo"] == (url if r["uid"] == "gc-1" else None)
+            assert r["icon"].startswith("/static/img/machines/"), r

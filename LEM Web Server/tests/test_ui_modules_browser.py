@@ -8,6 +8,10 @@ by measuring what the browser drew:
 
 * Every instrument is a module, and every module has the three boxes.
 * A photo sits inside its slot, whole (object-fit: contain), never cropped.
+* Icons by default, Photos one click away (Ryan: "Make it togglealbe please
+  between the photo and the icon"): kept across a reload, the same on the
+  list and on the wall, set from a TV's address, and Photos never leaves a
+  slot blank.
 * Hover opens the range bars, leaving closes them; a click pins them past
   the mouse leaving, and Escape lets go.
 * Fullscreen fits every module on the screen at 1366x768, 1920x1080 and a 4K
@@ -114,10 +118,16 @@ def _wait(fn, timeout=6.0):
     return fn()
 
 
-def _open(d, base, path="/", size=(1440, 900), theme="dark"):
+def _open(d, base, path="/", size=(1440, 900), theme="dark", art="icon"):
+    """`art`: the Icons / Photos choice this browser starts with (None:
+    nothing saved, as on a first visit)."""
     _size(d, *size)
     d.get(base + "/help")
     d.execute_script("localStorage.setItem('lem.theme', arguments[0])", theme)
+    if art is None:
+        d.execute_script("localStorage.removeItem('lem.art')")
+    else:
+        d.execute_script("localStorage.setItem('lem.art', arguments[0])", art)
     d.get(base + path)
     assert _wait(lambda: d.execute_script("return document.querySelectorAll('.mod').length")), "no module drew"
 
@@ -148,19 +158,114 @@ def test_every_instrument_is_a_module_with_qc_pm_and_cal(drv, server):
     assert "Agilent 6890" in make and "No serial number yet" in make, make
 
 
-def test_a_photo_sits_whole_in_its_slot(drv, server):
-    _open(drv, server.base)
+@pytest.mark.parametrize("art", ["photo", "icon"])
+def test_a_photo_sits_whole_in_its_slot(drv, server, art):
+    """The photo (Photos) and the drawing (Icons) alike."""
+    _open(drv, server.base, art=art)
     got = _wait(lambda: drv.execute_script("""
         const m = document.querySelector('.mod[data-uid="optimpp-1"]');
         const img = m.querySelector('.mod-photo img'), box = m.querySelector('.mod-photo');
         if (!img || !img.complete || !img.naturalWidth) return null;
+        const isPhoto = img.getAttribute('src').startsWith('/instruments/optimpp-1/photo?v=');
+        if (isPhoto !== (arguments[0] === 'photo')) return null;
         const a = img.getBoundingClientRect(), b = box.getBoundingClientRect();
         return {fit: getComputedStyle(img).objectFit, inside: a.left >= b.left - .5 && a.right <= b.right + .5
                 && a.top >= b.top - .5 && a.bottom <= b.bottom + .5,
-                border: getComputedStyle(box).borderStyle};"""))
-    assert got, "the photo never loaded"
+                border: getComputedStyle(box).borderStyle};""", art))
+    assert got, "the picture never loaded"
     assert got["fit"] == "contain" and got["inside"], got
     assert got["border"] in ("none", ""), "the photo sits straight on the card, no box: %r" % got
+
+
+PICS = """
+const out = {};
+for (const m of document.querySelectorAll(arguments[0] + ' .mod')) {
+  const img = m.querySelector('.mod-photo img');
+  out[m.dataset.uid] = img ? img.getAttribute('src') : null;
+}
+return out;"""
+CHOSEN = """return [...document.querySelectorAll('#' + arguments[0] + ' [data-art]')]
+  .filter(b => b.getAttribute('aria-checked') === 'true').map(b => b.textContent.trim());"""
+
+
+def _photos_where_uploaded(pics):
+    """Photos: the two uploaded photos, and every other slot its drawing."""
+    return bool(pics) and ((pics.get("gc-1") or "").startswith("/instruments/gc-1/photo?v=")
+            and (pics.get("optimpp-1") or "").startswith("/instruments/optimpp-1/photo?v=")
+            and all(src and src.startswith("/static/img/machines/")
+                    for uid, src in pics.items() if uid not in ("gc-1", "optimpp-1")))
+
+
+def _all_drawings(pics):
+    return bool(pics) and all(src and src.startswith("/static/img/machines/") and src.endswith(".svg")
+                              for src in pics.values())
+
+
+def test_icons_by_default_and_photos_one_click_away(drv, server):
+    from selenium.webdriver.common.by import By
+    _open(drv, server.base, art=None)
+    pics = drv.execute_script(PICS, "#inst-cards")
+    assert len(pics) == server.count
+    assert _all_drawings(pics), pics
+    assert pics["gc-1"] == "/static/img/machines/agilent-6890.svg", "the drawing is the machine"
+    assert pics["optimpp-1"] == "/static/img/machines/optimpp.svg"
+    assert drv.execute_script(CHOSEN, "art-switch") == ["Icons"]
+    # every drawing is drawn (a missing file would be a broken image)
+    assert _wait(lambda: drv.execute_script(
+        "return [...document.querySelectorAll('#inst-cards .mod-photo img')]"
+        ".every(i => i.complete && i.naturalWidth > 0)")), "a drawing did not load"
+
+    drv.find_element(By.CSS_SELECTOR, '#art-switch [data-art="photo"]').click()
+    assert _wait(lambda: _photos_where_uploaded(drv.execute_script(PICS, "#inst-cards"))), \
+        drv.execute_script(PICS, "#inst-cards")
+    assert drv.execute_script(CHOSEN, "art-switch") == ["Photos"]
+
+    # kept across a reload, as the theme is
+    drv.refresh()
+    assert _wait(lambda: drv.execute_script("return document.querySelectorAll('#inst-cards .mod').length"))
+    assert _photos_where_uploaded(drv.execute_script(PICS, "#inst-cards"))
+    assert drv.execute_script(CHOSEN, "art-switch") == ["Photos"]
+
+    # the Fullscreen wall shows the same choice, and its own switch changes both
+    drv.find_element(By.ID, "fs-open").click()
+    assert _wait(lambda: _photos_where_uploaded(drv.execute_script(PICS, "#wm-grid")))
+    assert drv.execute_script(CHOSEN, "wall-art-switch") == ["Photos"]
+    drv.find_element(By.CSS_SELECTOR, '#wall-art-switch [data-art="icon"]').click()
+    assert _wait(lambda: _all_drawings(drv.execute_script(PICS, "#wm-grid")))
+    drv.find_element(By.ID, "wm-exit").click()
+    assert _wait(lambda: _all_drawings(drv.execute_script(PICS, "#inst-cards")))
+    assert drv.execute_script(CHOSEN, "art-switch") == ["Icons"]
+
+
+def test_the_switch_works_from_the_keyboard(drv, server):
+    from selenium.webdriver.common.by import By
+    from selenium.webdriver.common.keys import Keys
+    _open(drv, server.base, art="icon")
+    icons = drv.find_element(By.CSS_SELECTOR, '#art-switch [data-art="icon"]')
+    drv.execute_script("arguments[0].focus()", icons)
+    icons.send_keys(Keys.ARROW_RIGHT)
+    assert _wait(lambda: drv.execute_script(CHOSEN, "art-switch") == ["Photos"])
+    assert drv.execute_script("return document.activeElement.dataset.art") == "photo"
+    assert _wait(lambda: _photos_where_uploaded(drv.execute_script(PICS, "#inst-cards")))
+
+
+def test_a_tv_is_set_from_its_address(drv, server):
+    """A wall has no mouse: /wall?art=photo sets it, and it stays set."""
+    _open(drv, server.base, "/wall?art=photo", size=(1920, 1080), art=None)
+    assert _wait(lambda: _photos_where_uploaded(drv.execute_script(PICS, "#wm-grid")))
+    assert drv.execute_script("return localStorage.getItem('lem.art')") == "photo"
+    drv.get(server.base + "/wall")
+    assert _wait(lambda: _photos_where_uploaded(drv.execute_script(PICS, "#wm-grid")))
+    drv.get(server.base + "/wall?art=icon")
+    assert _wait(lambda: _all_drawings(drv.execute_script(PICS, "#wm-grid")))
+
+
+def test_the_maintenance_table_has_no_switch(drv, server):
+    _open(drv, server.base)
+    drv.get(server.base + "/?filter=maintenance")
+    assert _wait(lambda: drv.execute_script(
+        "return document.querySelectorAll('#inst-rows .irow').length > 0"
+        " && document.getElementById('art-switch').hidden"))
 
 
 def test_hover_opens_the_range_bars_and_a_click_keeps_them(drv, server):

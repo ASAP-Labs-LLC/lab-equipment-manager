@@ -246,6 +246,8 @@
         $('inst-cards').hidden = asTable;
         const hint = $('mod-hint');
         if (hint) hint.hidden = asTable;
+        const art = $('art-switch');
+        if (art) art.hidden = asTable;   // the Maintenance table has no pictures
         if (asTable) {
             $('inst-rows').replaceChildren(...rows.map(r => rowEl(r, now)));
             $('inst-cards').replaceChildren();
@@ -353,6 +355,8 @@
     }
     // times ("Wed 15:04") age on their own; no request
     setInterval(() => { if (!MAP && data && data.state === 'ready' && !document.hidden) renderTable(); }, 60000);
+    // Icons / Photos changed (here or on the Fullscreen wall): redraw, no request
+    document.addEventListener('lem:art', () => { if (!MAP && data && data.state === 'ready') renderTable(); });
 
     // ── find ──────────────────────────────────────────────────────────────
     const q = $('find-q');

@@ -2373,7 +2373,8 @@ html { scroll-padding-top: calc(var(--topbar-h) + var(--s2)); scroll-padding-bot
 .wp-tabs, .wp-tab:hover,
 .round-toc a:hover, .round-toc li.on a,
 .offbadge,
-.ichip, .plan .bay.s-not_ok, .plan .bay.s-ok_but, .plan .bay.s-ok {
+.ichip, .plan .bay.s-not_ok, .plan .bay.s-ok_but, .plan .bay.s-ok,
+.t-control {
     --text-muted: var(--text-muted-sunken);
     /* and the amber words, 4.36:1 on a selected row in light: the pill's
        darker amber, made for text on a tint */

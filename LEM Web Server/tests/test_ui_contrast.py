@@ -354,6 +354,9 @@ SITS_ON = {
     "--pill-error-fg": PLAIN + TINTED + [["--bg", "--bad-soft"], ["--bg-card", "--bad-soft"]],
     # chart labels: charts are drawn on cards only
     "--chart-axis": ["card"],
+    # v5 modules: the words on a solid status fill sit on that fill only
+    "--sol-ink": [["--sol-good"], ["--sol-warn"], ["--sol-bad"]],
+    "--sol-muted-fg": [["--sol-muted-bg"]],
 }
 #: tokens set as `color:` only so a glyph or icon (currentColor) takes them
 MARK_ONLY = {"--st-final", "--st-held", "--ink"}
@@ -367,6 +370,11 @@ DECORATIVE = {
     "--bg-card", "--sidebar-bg", "--bg-active",        # a halo or knock-out in the surface's own colour
     "--ring", "--e1", "--e2", "--e3", "--good-soft", "--bad-soft", "--warn-soft", "--accent-soft",
     "--text-muted-sunken",       # a hollow ring on a sunken track, beside its word
+    # v5 modules: solid status fills (Ryan, 2026-12-10). Each holds its words
+    # in --sol-ink / --sol-muted-fg (checked as text in SITS_ON); a module's
+    # edge, a group's dot and a range dot sit beside the words that say the
+    # same (the boxes, the group's name, the result box).
+    "--sol-good", "--sol-warn", "--sol-bad", "--sol-muted-bg",
 }
 
 

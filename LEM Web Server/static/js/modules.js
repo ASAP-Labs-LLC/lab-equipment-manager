@@ -78,6 +78,24 @@
         return 'muted';
     }
 
+    /** The picture slot: a drawing of the machine (Icons, the default) or
+        its photo (Photos). Ryan, 2026-12-10: "Make it togglealbe please
+        between the photo and the icon". Photos with no photo uploaded shows
+        the drawing, so no slot is ever blank. */
+    const ART_DEFAULT = 'icon';
+    const ART_KEY = 'lem.art';
+    const GENERIC_ICON = '/static/img/machines/generic.svg';
+    function artMode(v) { return v === 'photo' ? 'photo' : ART_DEFAULT; }
+    function artOf(r, mode) {
+        const row = r || {};
+        const label = makeModel(row.profile);
+        if (artMode(mode) === 'photo' && row.photo) {
+            return { kind: 'photo', src: row.photo, alt: label ? 'Photo of the ' + label : 'Photo of ' + (row.title || 'the instrument') };
+        }
+        return { kind: 'icon', src: row.icon || GENERIC_ICON,
+                 alt: label ? 'Drawing of the ' + label : 'Drawing of ' + (row.title || 'the instrument') };
+    }
+
     function makeModel(p) {
         return [p && p.manufacturer, p && p.model].map(s => String(s || '').trim()).filter(Boolean).join(' ');
     }
@@ -116,20 +134,25 @@
         return el;
     }
 
-    function photoEl(r) {
-        const p = r.profile || {};
-        const label = makeModel(p);
-        const box = h('div', { className: 'mod-photo' + (r.photo ? '' : ' empty') });
-        const none = h('span', { className: 'mod-nophoto', text: label || 'No photo yet' });
-        if (r.photo) {
-            const img = h('img', { src: r.photo, alt: label ? 'Photo of the ' + label : 'Photo of ' + r.title,
-                                   loading: 'lazy', decoding: 'async', draggable: 'false' });
-            // a photo that will not load says what the machine is instead
-            img.addEventListener('error', () => { box.classList.add('empty'); img.remove(); box.appendChild(none); });
-            box.appendChild(img);
-        } else {
-            box.appendChild(none);
-        }
+    function photoEl(r, mode) {
+        const a = artOf(r, mode);
+        const box = h('div', { className: 'mod-photo is-' + a.kind });
+        const img = h('img', { className: a.kind === 'icon' ? 'machine-icon' : null, src: a.src, alt: a.alt,
+                               loading: 'lazy', decoding: 'async', draggable: 'false' });
+        img.addEventListener('error', () => {
+            // a photo that will not load: the drawing; a drawing that will
+            // not load: the words for what the machine is
+            if (a.kind === 'photo') {
+                const d = artOf(r, 'icon');
+                box.className = 'mod-photo is-icon';
+                img.className = 'machine-icon';
+                img.src = d.src; img.alt = d.alt;
+                return;
+            }
+            box.classList.add('empty'); img.remove();
+            box.appendChild(h('span', { className: 'mod-nophoto', text: makeModel(r.profile) || r.title || '' }));
+        });
+        box.appendChild(img);
         return box;
     }
 
@@ -150,9 +173,11 @@
     }
 
     /** The module for one instrument row of /api/ui/instruments.
-        o: { when(iso) -> words, hover: attach the checks card (default true) } */
+        o: { when(iso) -> words, hover: attach the checks card (default true),
+             art: 'icon' | 'photo' (default: this browser's choice) } */
     function moduleEl(r, o) {
         const opt = Object.assign({ when: (s) => s, hover: true }, o || {});
+        if (!opt.art) opt.art = savedArt();
         const rd = r.readiness || {};
         const p = r.profile || {};
         const lq = r.last_qc || {};
@@ -169,7 +194,7 @@
                 h('span', { className: 'mod-pill s-' + rd.state }, h('i', { 'aria-hidden': 'true' }), rd.word || ''),
                 rd.off_line ? h('span', { className: 'mod-pill s-off_line', title: rd.off_line.reason || null },
                     h('i', { 'aria-hidden': 'true' }), rd.off_line.word) : null));
-        const body = h('div', { className: 'mod-body' }, photoEl(r), boxesEl(r));
+        const body = h('div', { className: 'mod-body' }, photoEl(r, opt.art), boxesEl(r));
         const benchWhen = b.at ? opt.when(b.at) : '';
         const foot = h('div', { className: 'mod-foot' },
             h('span', { className: 'mod-note', text: rd.detail || rd.reason || '' }),
@@ -185,8 +210,62 @@
         return el;
     }
 
-    const api = { MAX_SCALE, MIN_SCALE, GROUP_ORDER, fitGrid, scale, fmt, resultTone,
-                  makeModel, serialText, groups, moduleEl, cardOf };
+    // ── the Icons / Photos switch ─────────────────────────────────────────
+    // Kept per browser, as the theme is: a TV can be set once. ?art=photo
+    // (or icon) on the address sets it, for a wall with no mouse. Every
+    // switch on the page ([data-art-switch]) shows the one choice; a change
+    // fires `lem:art` on document and the page redraws its modules.
+    function store() { try { return root.localStorage; } catch (e) { return null; } }
+    function savedArt() {
+        const ls = store();
+        let v = null;
+        try { v = ls && ls.getItem(ART_KEY); } catch (e) { v = null; }
+        return artMode(v);
+    }
+    function paintSwitches() {
+        if (typeof document === 'undefined') return;
+        const mode = savedArt();
+        document.querySelectorAll('[data-art-switch] [data-art]').forEach(b =>
+            b.setAttribute('aria-checked', b.dataset.art === mode ? 'true' : 'false'));
+    }
+    function setArt(mode) {
+        const m = artMode(mode);
+        const ls = store();
+        try { if (ls) ls.setItem(ART_KEY, m); } catch (e) { /* private window: this page only */ }
+        paintSwitches();
+        if (typeof document !== 'undefined') document.dispatchEvent(new CustomEvent('lem:art', { detail: { art: m } }));
+    }
+    function bindArt() {
+        if (typeof document === 'undefined' || bindArt.done) return;
+        bindArt.done = true;
+        try {
+            const q = new URLSearchParams(root.location.search).get('art');
+            if (q === 'photo' || q === 'icon') { const ls = store(); if (ls) ls.setItem(ART_KEY, q); }
+        } catch (e) { /* no address to read */ }
+        paintSwitches();
+        document.addEventListener('click', (e) => {
+            const b = e.target.closest && e.target.closest('[data-art-switch] [data-art]');
+            if (!b || b.getAttribute('aria-checked') === 'true') return;
+            setArt(b.dataset.art);
+        });
+        // arrow keys move the choice, as in any radio group
+        document.addEventListener('keydown', (e) => {
+            const b = e.target.closest && e.target.closest('[data-art-switch] [data-art]');
+            if (!b || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
+            e.preventDefault();
+            const all = [...b.closest('[data-art-switch]').querySelectorAll('[data-art]')];
+            const next = all[(all.indexOf(b) + (e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? all.length - 1 : 1)) % all.length];
+            setArt(next.dataset.art);
+            next.focus();
+        });
+    }
+    if (typeof document !== 'undefined') {
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bindArt);
+        else bindArt();
+    }
+
+    const api = { MAX_SCALE, MIN_SCALE, GROUP_ORDER, ART_DEFAULT, fitGrid, scale, fmt, resultTone,
+                  makeModel, serialText, groups, moduleEl, cardOf, artMode, artOf, savedArt, setArt };
     root.LEMModules = api;
     if (typeof module !== 'undefined' && module && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

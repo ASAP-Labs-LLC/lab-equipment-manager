@@ -2014,7 +2014,8 @@ def create_app(gateway, labcore_gateway=None,
             # not when the minute turns.
             known = profile_store.peek()
             value = dict(value, instruments=[
-                dict(r, **equipment_profile.public_from(r["uid"], known))
+                dict(r, **equipment_profile.with_icon(
+                    equipment_profile.public_from(r["uid"], known), r.get("title") or ""))
                 for r in value["instruments"]])
         return dict(value, **meta)
 
@@ -2077,7 +2078,8 @@ def create_app(gateway, labcore_gateway=None,
         # standard's page does, instead of "no certified values"
         rec = ui_record.build(row, m, levels, override=overrides.get(machine_uid, ""),
                               library=_snapshot_library())
-        rec = dict(rec, **equipment_profile.public_from(machine_uid, profile_store.peek()))
+        rec = dict(rec, **equipment_profile.with_icon(
+            equipment_profile.public_from(machine_uid, profile_store.peek()), rec.get("title") or ""))
         return 200, dict(rec, **meta)
 
     @app.route("/api/ui/instruments/<machine_uid>")
@@ -2108,6 +2110,14 @@ def create_app(gateway, labcore_gateway=None,
             resp.headers["Cache-Control"] = "no-cache"
         resp.headers["X-Content-Type-Options"] = "nosniff"
         return resp
+
+    def _public_profile(machine_uid, out=None):
+        """An instrument's details, photo and drawing, for a write's answer
+        (the record then shows the drawing the new details choose). Its name
+        labels nothing here, so a snapshot not built yet costs the name only."""
+        titles, _ok = _titles_soft()
+        return equipment_profile.with_icon(out or profile_store.public(machine_uid),
+                                           titles.get(equipment_profile.clean_uid(machine_uid), ""))
 
     def _profile_refused(exc):
         if isinstance(exc, ProfileStoreReadOnly):
@@ -2141,7 +2151,7 @@ def create_app(gateway, labcore_gateway=None,
             return _profile_refused(exc)
         _audit("photo replaced", machine_uid,
                {"bytes": len(data), "credit": out["profile"]["credit"]})
-        return jsonify(dict(out, ok=True))
+        return jsonify(dict(_public_profile(machine_uid, out), ok=True))
 
     @app.route("/api/ui/instruments/<machine_uid>/photo", methods=["DELETE"])
     def api_instrument_photo_delete(machine_uid):
@@ -2157,7 +2167,7 @@ def create_app(gateway, labcore_gateway=None,
             return _profile_refused(exc)
         if removed:
             _audit("photo removed", machine_uid, {})
-        return jsonify(dict(profile_store.public(machine_uid), ok=True,
+        return jsonify(dict(_public_profile(machine_uid), ok=True,
                             removed=removed))
 
     @app.route("/api/ui/instruments/<machine_uid>/profile", methods=["POST"])
@@ -2181,7 +2191,7 @@ def create_app(gateway, labcore_gateway=None,
             return _profile_refused(exc)
         _audit("equipment details changed", machine_uid,
                {k: profile[k] for k in equipment_profile.DETAIL_FIELDS})
-        return jsonify(dict(profile_store.public(machine_uid), ok=True))
+        return jsonify(dict(_public_profile(machine_uid), ok=True))
 
     @app.route("/api/ui/instruments/<machine_uid>/bench")
     def api_ui_record_bench(machine_uid):
@@ -8763,7 +8773,9 @@ def create_app(gateway, labcore_gateway=None,
             # in memory: the QC page's poll still reads nothing
             held = profile_store.peek()
             for r in out.get("rows") or []:
-                r["photo"] = equipment_profile.public_from(r.get("uid") or "", held)["photo"]
+                pub = equipment_profile.with_icon(
+                    equipment_profile.public_from(r.get("uid") or "", held), r.get("title") or "")
+                r["photo"], r["icon"] = pub["photo"], pub["icon"]
         out["built_at"] = snap.get("built_at") if snap.get("ready") else None
         out["stale"] = bool(snap.get("stale")) if snap.get("ready") else None
         return out

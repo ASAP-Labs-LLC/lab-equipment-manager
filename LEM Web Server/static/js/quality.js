@@ -93,10 +93,10 @@
             r.control ? h('span', { className: 'sub ctl', 'data-testid': 'q-control' }, h('b', { text: 'Control ' }), r.control.words) : null);
         const tr = h('tr', { className: 'qxrow' + (v.key === 'none' ? ' is-past' : ''), 'data-uid': r.uid, 'data-testid': 'q-row' },
             h('td', { className: 'c-inst' },
-                // its photo beside its name (v5); seamless, never cropped
-                // (an empty slot keeps the names in line; hidden when no row has one)
-                h('span', { className: 'q-photo', 'aria-hidden': 'true' },
-                    r.photo ? h('img', { src: r.photo, alt: '', decoding: 'async', loading: 'lazy', draggable: 'false' }) : null),
+                // its picture beside its name (v5), the one this browser
+                // chose on Instruments (Icons, or Photos where there is one);
+                // seamless, never cropped
+                h('span', { className: 'q-photo', 'aria-hidden': 'true' }, qPicture(r)),
                 h('span', { className: 'q-inst' }, h('a', { className: 'iname', href: r.href, text: r.title }),
                     h('span', { className: 'fold-std sub', text: std ? std.name : '' }))),
             h('td', { className: 'c-check' }, h('span', { className: 'ck', text: r.check }), r.method ? h('span', { className: 'sub', text: r.method }) : null,
@@ -116,6 +116,15 @@
         });
         return tr;
     }
+    /** A QC row's picture: LEMModules' rule (modules.js), or the photo
+        alone if that script is not on the page. */
+    function qPicture(r) {
+        const M = window.LEMModules;
+        const a = M ? M.artOf(r, M.savedArt()) : { kind: 'photo', src: r.photo };
+        return a.src ? h('img', { className: a.kind === 'icon' ? 'machine-icon' : null, src: a.src, alt: '',
+                                  decoding: 'async', loading: 'lazy', draggable: 'false' }) : null;
+    }
+
     function renderLatest() {
         const L = data.latest;
         renderHead(L);

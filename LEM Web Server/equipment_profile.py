@@ -42,6 +42,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 import threading
 import uuid
 from datetime import datetime, timezone
@@ -168,6 +169,53 @@ def public_from(machine_uid: str, rows: Dict[str, dict]) -> dict:
     """What a page is told about one instrument, from rows already in hand."""
     row = rows.get(clean_uid(machine_uid)) or {}
     return {"profile": _profile_of(row), "photo": _photo_url(machine_uid, row)}
+
+
+# ── the machine drawing ─────────────────────────────────────────────────
+#: The drawings in static/img/machines, one file per key (Ryan, 2026-12-10:
+#: "do it head on, simple white icons that give the vibe of the machine",
+#: toggleable with the photo). A key is
+#: chosen from the words of the record's details ("manufacturer model")
+#: first, then from the instrument's name; the first key with a matching
+#: pattern wins, so the more specific come first (ERASPEC MIR+NIR before
+#: ERASPEC, the Grabner MINIFLASH before any "flash"). Nothing matches:
+#: "generic", a plain bench instrument. tests/test_machine_icons.py.
+MACHINE_ICONS = {
+    "eraspec-mir-nir": (r"mir\s*\+\s*nir", r"eraspec\s*nir", r"eraspec\s+mir"),
+    "eraspec": (r"eraspec",),
+    "eravap": (r"eravap",),
+    "grabner": (r"grabner", r"miniflash"),
+    "aquamax": (r"aquamax",),
+    "multitek": (r"multi\s*tek",),
+    "optiflash": (r"optiflash", r"\bpac\s+flash"),
+    "optimpp": (r"opti\s*mpp",),
+    "petrooxy": (r"petro\s*oxy",),
+    "svm3001": (r"\bsvm\b", r"viscosity", r"viscocity"),
+    "agilent-6890": (r"agilent", r"\b6890\b", r"\bgc\b"),
+}
+_ICON_PATTERNS = [(key, [re.compile(p) for p in pats]) for key, pats in MACHINE_ICONS.items()]
+
+
+def machine_icon(profile: Optional[dict], title: str = "") -> str:
+    """The drawing for one instrument: its details' words, else its name."""
+    p = profile or {}
+    for words in ("{} {}".format(p.get("manufacturer") or "", p.get("model") or ""), title or ""):
+        text = " ".join(str(words).lower().split())
+        if not text:
+            continue
+        for key, pats in _ICON_PATTERNS:
+            if any(rx.search(text) for rx in pats):
+                return key
+    return "generic"
+
+
+def icon_url(key: str) -> str:
+    return "/static/img/machines/{}.svg".format(key if key in MACHINE_ICONS else "generic")
+
+
+def with_icon(public: dict, title: str = "") -> dict:
+    """`public_from`'s answer plus the drawing its details and name choose."""
+    return dict(public, icon=icon_url(machine_icon(public.get("profile"), title)))
 
 
 class ProfileStore:

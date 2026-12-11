@@ -126,6 +126,11 @@
       <span class="spacer"></span>
       <span class="caption" id="inst-shown" role="status"></span>
       <span class="caption mod-hint" id="mod-hint" data-testid="mod-hint">Hover a module for its checks. Click to keep them open.</span>
+      {#- Icons or Photos (v5): kept per browser; modules.js runs it -#}
+      <div class="seg art-seg" role="radiogroup" aria-label="Machine pictures" data-art-switch id="art-switch" data-testid="art-switch">
+        <button type="button" role="radio" data-art="icon" aria-checked="true" title="A grey drawing of each machine">Icons</button>
+        <button type="button" role="radio" data-art="photo" aria-checked="false" title="Each machine's photo, where one has been added">Photos</button>
+      </div>
     </div>
     {#- the Maintenance view says where its two jobs are done: a task is
         marked done on its instrument's record, and PM history is imported

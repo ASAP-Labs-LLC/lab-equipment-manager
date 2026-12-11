@@ -29,6 +29,11 @@
   <footer class="wm-foot">
     <span class="wm-live" role="status"><span class="live-dot" id="wm-dot" data-state="fresh" aria-hidden="true"></span><span id="wm-live">Live</span></span>
     <span id="wm-fleet">{% if w.benches %}{{ w.benches.checking_in }} of {{ w.benches.total }} benches checking in{% endif %}</span>
+    {#- Icons or Photos: the same choice as the list's (?art=photo sets it on a TV) -#}
+    <div class="seg art-seg wm-art" role="radiogroup" aria-label="Machine pictures" data-art-switch id="wall-art-switch" data-testid="wall-art-switch">
+      <button type="button" role="radio" data-art="icon" aria-checked="true" title="A grey drawing of each machine">Icons</button>
+      <button type="button" role="radio" data-art="photo" aria-checked="false" title="Each machine's photo, where one has been added">Photos</button>
+    </div>
   </footer>
   <script type="application/json" id="wall-modules-data">{{ wdata|json_island }}</script>
 </section>

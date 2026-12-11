@@ -11,24 +11,28 @@
    on the wall: photo on the left, the QC / PM / CAL boxes stacked on its
    right (Ryan, 2026-12-10: "the verdict ... still on the right stacked"). */
 
-:root {
-    --sol-good: #22c55e;
-    --sol-warn: #facc15;
-    --sol-bad:  #ef4444;
-    --sol-ink:  #0d0d0d;
-    --sol-muted-bg: #d4d4d8;
-    --sol-muted-fg: #27272a;
-}
-:root[data-theme="dark"] {
-    --sol-muted-bg: #333333;
-    --sol-muted-fg: #e5e5e5;
-}
+/* the --sol-* fills live with the palette, in lem.css */
 
 /* ── the list: groups of modules, worst first ───────────────────────── */
 /* the modules take the window, as the map does, not the 1240px reading
    width: a 1920 desk shows four across instead of three and a third empty */
 .content.inst-home { max-width: none; }
 .mod-hint[hidden] { display: none; }
+/* the hint and the Icons / Photos switch stay one unit at the right: when
+   the chips take the line they move down together, never split a sentence */
+.inst-table .table-head .mod-hint { white-space: nowrap; margin-left: auto; }
+.inst-table .table-head .mod-hint[hidden] + .art-seg { margin-left: auto; }
+/* The machine drawings are white, head-on (Ryan, 2026-12-10: "simple white
+   icons that give the vibe of the machine"); on a light card they take the
+   text's near-black instead, or they would vanish */
+:root[data-theme="light"] .machine-icon { filter: invert(0.85); }
+
+/* Icons / Photos (shell's .seg, as the Theme switch): a target a finger or a
+   mouse can hit, 28px at a desk and 44px on a tablet or a phone */
+.art-seg { flex: none; }
+.art-seg[hidden] { display: none; }
+.art-seg button { min-height: 28px; padding: 0 12px; font-size: var(--fs-sm); }
+@media (max-width: 1099px) { .art-seg button { min-height: 44px; padding: 0 16px; } }
 @media (hover: none) { .mod-hint { display: none; } }
 .modlist { display: grid; gap: var(--s5); padding: var(--s2) 0 var(--s3); }
 /* inside the list's card the modules keep the chips' inset, not the
@@ -45,19 +49,21 @@
 
 /* ── the module ──────────────────────────────────────────────────────── */
 .mod {
-    --mod-c: var(--border-strong);
     position: relative; box-sizing: border-box; min-width: 0;
     display: flex; flex-direction: column; gap: 1em;
     padding: 1.143em 1.286em 1em; font-size: 14px;
     background: var(--bg-card); color: var(--text);
-    border: 2px solid var(--mod-c); border-radius: 1em;
+    border: 2px solid var(--border-strong); border-radius: 1em;
     cursor: pointer; transition: border-color var(--t-fast) var(--ease-std);
 }
-.mod.s-ok { --mod-c: var(--sol-good); }
-.mod.s-ok_but { --mod-c: var(--sol-warn); box-shadow: inset 0 0.357em 0 var(--mod-c); }
-.mod.s-not_ok { --mod-c: var(--sol-bad); box-shadow: inset 0 0.357em 0 var(--mod-c); }
+.mod.s-ok { border-color: var(--sol-good); }
+.mod.s-ok_but { border-color: var(--sol-warn); box-shadow: inset 0 0.357em 0 var(--sol-warn); }
+.mod.s-not_ok { border-color: var(--sol-bad); box-shadow: inset 0 0.357em 0 var(--sol-bad); }
 .mod.s-cant_tell, .mod.s-no_qc { border: 1px dashed var(--border-strong); padding: calc(1.143em + 1px) calc(1.286em + 1px) calc(1em + 1px); }
-.mod:hover, .mod.cc-open { border-color: color-mix(in srgb, var(--mod-c) 80%, var(--text)); }
+.mod:hover, .mod.cc-open { border-color: color-mix(in srgb, var(--border-strong) 80%, var(--text)); }
+.mod.s-ok:hover, .mod.s-ok.cc-open { border-color: color-mix(in srgb, var(--sol-good) 80%, var(--text)); }
+.mod.s-ok_but:hover, .mod.s-ok_but.cc-open { border-color: color-mix(in srgb, var(--sol-warn) 80%, var(--text)); }
+.mod.s-not_ok:hover, .mod.s-not_ok.cc-open { border-color: color-mix(in srgb, var(--sol-bad) 80%, var(--text)); }
 .mod.cc-pinned { outline: 2px solid var(--text); outline-offset: 2px; }
 .mod:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
 
@@ -68,9 +74,12 @@
     color: var(--text); text-decoration: none; overflow-wrap: anywhere;
 }
 .mod-name:hover { text-decoration: underline; }
+/* the name is the module's link to its record: a 24px target at a desk (it
+   is 23px of text; the tablet rule below makes it 44px). The wall scales its
+   own type and sets none. */
+.mod-name { min-height: 24px; }
 .mod-make { display: flex; flex-wrap: wrap; column-gap: 0.8em; font-size: 0.893em; color: var(--text-muted); }
-.mod-serial.none { color: var(--text-subtle); }
-:root[data-theme="dark"] .mod-serial.none { color: #8a8a8a; }
+.mod-serial.none { font-style: italic; }
 .mod-pills { display: flex; flex-direction: column; align-items: flex-end; gap: 0.286em; flex: none; }
 .mod-pill {
     display: inline-flex; align-items: center; gap: 0.5em; white-space: nowrap;
@@ -152,7 +161,7 @@
 .checkcard .cc-noband { height: auto; font-size: var(--fs-xs); color: var(--text-muted); }
 .checkcard .cc-track { position: absolute; top: 12px; left: 0; right: 0; height: 2px; background: var(--border-light); }
 .checkcard .cc-band { position: absolute; top: 10px; height: 6px; border-radius: 3px; background: var(--border); }
-.checkcard .cc-tick { position: absolute; top: 5px; width: 2px; height: 16px; margin-left: -1px; background: var(--text-subtle); }
+.checkcard .cc-tick { position: absolute; top: 5px; width: 2px; height: 16px; margin-left: -1px; background: var(--border-strong); }
 .checkcard .cc-tick.tgt { background: var(--text-muted); }
 .checkcard .cc-num {
     position: absolute; top: 24px; transform: translateX(-50%); white-space: nowrap;
@@ -161,7 +170,7 @@
 .checkcard .cc-num.tgt { color: var(--text); font-weight: 600; }
 .checkcard .cc-dot {
     position: absolute; top: 6px; width: 14px; height: 14px; margin-left: -7px; box-sizing: border-box;
-    border-radius: 50%; border: 2px solid var(--bg-elevated); background: var(--text-subtle);
+    border-radius: 50%; border: 2px solid var(--bg-elevated); background: var(--text-muted);
 }
 .checkcard .cc-dot.t-good { background: var(--sol-good); }
 .checkcard .cc-dot.t-bad { background: var(--sol-bad); }
@@ -240,12 +249,14 @@
 }
 /* the wall mockup: make and model on one line, the serial under it */
 .wm-grid .mod-make { flex-direction: column; flex-wrap: nowrap; row-gap: 0.143em; min-width: 0; }
-.wm-grid .mod-name { display: block; max-width: 100%; }
+.wm-grid .mod-name { display: block; max-width: 100%; min-height: 0; }
 .wm-foot {
     flex: none; height: 2.857em; display: flex; align-items: center; gap: 1.571em; padding: 0 2.286em;
     border-top: 1px solid var(--border-light); font-size: 1em; color: var(--text-muted);
 }
 .wm-foot .wm-live { display: inline-flex; align-items: center; gap: 0.571em; }
+.wm-foot .wm-art { margin-left: auto; }
+.wm-foot .wm-art button { min-height: max(24px, 2em); font-size: max(12px, 0.929em); }
 .wall-mods.is-stale .wm-grid { opacity: .55; }
 /* a narrow screen (a phone, a small window): the modules flow and the view
    scrolls, the header wraps; there is no screen to fit */
@@ -308,5 +319,5 @@ body.wall-open { overflow: hidden; }
    so the page's own name in the topbar is never cut to "Instru…". */
 @media (max-width: 520px) {
     .fs-open span { display: none; }
-    .fs-open { padding-inline: 0.7em; }
+    .fs-open { padding-inline: 0.7em; min-width: 44px; justify-content: center; }
 }

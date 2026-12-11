@@ -95,14 +95,26 @@ def _open(d, base, path="/", size=(1440, 900), theme="light"):
 def test_t1_at_desk_the_verdict_and_its_reason_are_whole_on_the_first_screen(drv, server):
     """Round 3's critic: at 1440x900 GC-2's verdict word sat cut by the
     bottom edge and its reason ("Calibration overdue since 17 May") wholly
-    below it. The first screen must hold GC-2's whole row."""
+    below it.
+
+    v5 (Ryan's modules, 2026-12-10) trades rows for modules: a module is
+    about 290px tall, so at 1440x900 the first screen holds the worst group's
+    first row and GC-2, an Attention instrument, is below it (one scroll, no
+    click; its Needs-you tile names its cause on the first screen). What
+    still holds, and is held here: the first instrument the list shows is
+    whole on the first screen, verdict and reason, never cut by the fold,
+    and GC-2's module says its reason in words, with no hover."""
     _open(drv, server.base)
     got = drv.execute_script("""
-        const tr = document.querySelector('.irow[data-uid="gc-2"]');
-        return {bottom: tr.getBoundingClientRect().bottom, vh: innerHeight,
-                text: tr.querySelector('.c-run').innerText};""")
+        const first = document.querySelector('#inst-cards .irow');
+        const gc2 = document.querySelector('.irow[data-uid="gc-2"]');
+        return {bottom: first.getBoundingClientRect().bottom, vh: innerHeight,
+                pill: first.querySelector('.mod-pill').textContent.trim(),
+                first: first.querySelector('.mod-note').innerText,
+                gc2: gc2.querySelector('.mod-note').innerText};""")
     assert got["bottom"] <= got["vh"], got
-    assert "since" in got["text"], got
+    assert got["pill"] == "Stop" and "out of spec" in got["first"], got
+    assert "since" in got["gc2"], got
 
 
 @pytest.mark.parametrize("size", SIZES, ids=lambda s: "%dx%d" % s)
@@ -110,7 +122,7 @@ def test_t1_the_verdict_is_on_screen_with_no_click(drv, server, size):
     _open(drv, server.base, size=size)
     got = drv.execute_script("""
         const tr = document.querySelector('.irow[data-uid="gc-2"]');
-        const v = tr.querySelector('.verdict');
+        const v = tr.querySelector('.mod-pill');
         const b = v.getBoundingClientRect();
         return {word: v.textContent.trim(), w: b.width, h: b.height, top: b.top,
                 bottom: b.bottom, vh: innerHeight};""")
@@ -222,7 +234,7 @@ def test_the_bell_does_not_tell_the_rows_again(drv, server):
 def test_a_pm_behind_a_calibration_is_on_its_row(drv, server):
     _open(drv, server.base)
     text = drv.execute_script(
-        "return document.querySelector('.irow[data-uid=\"optimpp-2\"] .c-run').innerText")
+        "return document.querySelector('.irow[data-uid=\"optimpp-2\"] .mod-note').innerText")
     # and the PM says since when, as the calibration does (round 2's critic)
     assert "Calibration overdue since" in text and re.search(r"PM overdue since \d+ \w{3} too", text), text
 
@@ -278,11 +290,13 @@ def test_the_maintenance_view_is_not_the_whole_list_again(drv, server, size):
 def test_the_no_qc_view_is_every_row_whose_last_qc_says_so(drv, server):
     """Round 2's critic: "No QC assigned" showed "No instrument matches this
     view" while GC-1, Karl Fischer V20 and OptiMPP 2 said "No QC assigned"
-    in Last QC on the All view. The chip and the column are one fact."""
+    in Last QC on the All view. The chip and the column are one fact (v5:
+    the chip and the module's QC box)."""
     _open(drv, server.base, "/")
     said = drv.execute_script("""
         return [...document.querySelectorAll('.irow')]
-          .filter(r => r.querySelector('.c-qc').innerText.trim() === 'No QC assigned')
+          .filter(r => [...r.querySelectorAll('.mod-box')].some(b =>
+              b.querySelector('dt').textContent === 'QC' && b.querySelector('dd').textContent === 'None set'))
           .map(r => r.dataset.uid).sort();""")
     assert said, "the seed should have instruments with no QC assigned"
     _open(drv, server.base, "/?filter=noqc")
@@ -406,24 +420,27 @@ def _wait(fn, timeout=6.0):
 CARD = r"""
 const c = document.getElementById('checkcard');
 return c && !c.hidden ? {rows: [...c.querySelectorAll('.cc-row')].map(r => ({
-  name: r.querySelector('.cc-name').textContent, val: r.querySelector('.cc-val').textContent,
-  out: r.classList.contains('cc-out'), band: (r.querySelector('.cc-l2 span') || {}).textContent || '',
+  name: r.querySelector('.cc-name').firstChild.textContent, val: r.querySelector('.cc-result').textContent,
+  out: r.classList.contains('cc-out'),
+  band: r.querySelector('.cc-num.lo') ? r.querySelector('.cc-num.lo').textContent + ' – ' + r.querySelector('.cc-num.hi').textContent : '',
   dot: !!r.querySelector('.cc-dot')}))} : null;
 """
 
 
-def test_cards_group_by_state_and_a_chip_opens_its_range(drv, server):
+def test_cards_group_by_state_and_a_module_opens_its_ranges(drv, server):
+    """v5: the chips became the module's boxes; focusing a module (its name,
+    from the keyboard) opens every check's range, as a hover does."""
     _open(drv, server.base)
     groups = drv.execute_script("return [...document.querySelectorAll('#inst-cards .igroup')].map(g => g.querySelectorAll('.irow').length)")
     assert sum(groups) == len(drv.find_elements("css selector", ".irow")) and len(groups) >= 2, groups
     first = drv.execute_script("return document.querySelector('#inst-cards .igroup').className")
     assert "s-not_ok" in first, "the worst state is the first group"
-    chip = drv.find_element("css selector", '.irow[data-uid="optimpp-1"] .ichip.k-out')
-    drv.execute_script("arguments[0].focus()", chip)
+    name = drv.find_element("css selector", '.irow[data-uid="optimpp-1"] .mod-name')
+    drv.execute_script("arguments[0].focus()", name)
     card = _wait(lambda: drv.execute_script(CARD))
-    assert card and len(card["rows"]) == 1, card
-    row = card["rows"][0]
-    assert row["out"] and row["dot"] and " – " in row["band"], row
+    assert card and sorted(r["name"] for r in card["rows"]) == ["Cloud Point", "Pour Point"], card
+    for row in card["rows"]:
+        assert row["out"] and row["dot"] and row["val"] and " – " in row["band"], row
 
 
 def test_a_bay_opens_every_check_on_the_instrument(drv, server):
