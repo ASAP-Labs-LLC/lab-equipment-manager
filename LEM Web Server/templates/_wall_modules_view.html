@@ -31,8 +31,8 @@
     <span id="wm-fleet">{% if w.benches %}{{ w.benches.checking_in }} of {{ w.benches.total }} benches checking in{% endif %}</span>
     {#- Icons or Photos: the same choice as the list's (?art=photo sets it on a TV) -#}
     <div class="seg art-seg wm-art" role="radiogroup" aria-label="Machine pictures" data-art-switch id="wall-art-switch" data-testid="wall-art-switch">
-      <button type="button" role="radio" data-art="icon" aria-checked="true" title="A grey drawing of each machine">Icons</button>
-      <button type="button" role="radio" data-art="photo" aria-checked="false" title="Each machine's photo, where one has been added">Photos</button>
+      <button type="button" role="radio" data-art="icon" aria-checked="false" title="A drawing of each machine">Icons</button>
+      <button type="button" role="radio" data-art="photo" aria-checked="true" title="Each machine's photo, where one has been added">Photos</button>
     </div>
   </footer>
   <script type="application/json" id="wall-modules-data">{{ wdata|json_island }}</script>

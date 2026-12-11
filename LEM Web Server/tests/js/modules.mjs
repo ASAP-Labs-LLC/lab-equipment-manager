@@ -135,7 +135,8 @@ check('no profile at all', M.serialText(null), 'No serial number yet');
     const gc = { uid: 'gc-1', title: 'GC 1', profile: { manufacturer: 'Agilent', model: '6890' },
                  photo: '/instruments/gc-1/photo?v=abc', icon: '/static/img/machines/agilent-6890.svg' };
     const bare = { uid: 'p-1', title: 'Pensky 1', profile: {}, photo: null, icon: '/static/img/machines/generic.svg' };
-    check('Icons is the default', M.ART_DEFAULT, 'icon');
+    // Ryan, 2026-12-11, shipping v5.0.0: "images default for now"
+    check('Photos is the default', M.ART_DEFAULT, 'photo');
     check('Icons: the drawing, even with a photo', M.artOf(gc, 'icon'),
           { kind: 'icon', src: '/static/img/machines/agilent-6890.svg', alt: 'Drawing of the Agilent 6890' });
     check('Photos: the photo', M.artOf(gc, 'photo'),
@@ -144,10 +145,11 @@ check('no profile at all', M.serialText(null), 'No serial number yet');
           { kind: 'icon', src: '/static/img/machines/generic.svg', alt: 'Drawing of Pensky 1' });
     check('a row from an older server (no icon): the plain drawing', M.artOf({ title: 'X' }, 'icon').src,
           '/static/img/machines/generic.svg');
-    check('a mode it does not know is Icons', M.artOf(gc, 'banana').kind, 'icon');
+    check('a mode it does not know is Photos', M.artOf(gc, 'banana').kind, 'photo');
+    check('nor does it blank a machine with no photo', M.artOf(bare, 'banana').kind, 'icon');
     check('the saved choice: photo', M.artMode('photo'), 'photo');
     check('the saved choice: icon', M.artMode('icon'), 'icon');
-    check('nothing saved, or junk: Icons', [M.artMode(null), M.artMode(''), M.artMode('3d')], ['icon', 'icon', 'icon']);
+    check('nothing saved, or junk: Photos', [M.artMode(null), M.artMode(''), M.artMode('3d')], ['photo', 'photo', 'photo']);
 }
 
 if (fails) { console.log(fails + ' failed'); process.exit(1); }

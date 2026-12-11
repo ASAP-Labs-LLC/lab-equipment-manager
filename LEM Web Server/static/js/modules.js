@@ -78,14 +78,15 @@
         return 'muted';
     }
 
-    /** The picture slot: a drawing of the machine (Icons, the default) or
-        its photo (Photos). Ryan, 2026-12-10: "Make it togglealbe please
-        between the photo and the icon". Photos with no photo uploaded shows
-        the drawing, so no slot is ever blank. */
-    const ART_DEFAULT = 'icon';
+    /** The picture slot: the machine's photo (Photos, the default) or a
+        drawing of it (Icons). Ryan, 2026-12-10: "Make it togglealbe please
+        between the photo and the icon"; 2026-12-11: "images default for
+        now". Photos with no photo uploaded shows the drawing, so no slot is
+        ever blank. */
+    const ART_DEFAULT = 'photo';
     const ART_KEY = 'lem.art';
     const GENERIC_ICON = '/static/img/machines/generic.svg';
-    function artMode(v) { return v === 'photo' ? 'photo' : ART_DEFAULT; }
+    function artMode(v) { return v === 'icon' || v === 'photo' ? v : ART_DEFAULT; }
     function artOf(r, mode) {
         const row = r || {};
         const label = makeModel(row.profile);

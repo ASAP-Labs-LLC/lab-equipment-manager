@@ -8,10 +8,10 @@ by measuring what the browser drew:
 
 * Every instrument is a module, and every module has the three boxes.
 * A photo sits inside its slot, whole (object-fit: contain), never cropped.
-* Icons by default, Photos one click away (Ryan: "Make it togglealbe please
-  between the photo and the icon"): kept across a reload, the same on the
-  list and on the wall, set from a TV's address, and Photos never leaves a
-  slot blank.
+* Photos by default, Icons one click away (Ryan: "Make it togglealbe please
+  between the photo and the icon", then "images default for now"): kept
+  across a reload, the same on the list and on the wall, set from a TV's
+  address, and Photos never leaves a slot blank.
 * Hover opens the range bars, leaving closes them; a click pins them past
   the mouse leaving, and Escape lets go.
 * Fullscreen fits every module on the screen at 1366x768, 1920x1080 and a 4K
@@ -201,40 +201,44 @@ def _all_drawings(pics):
                               for src in pics.values())
 
 
-def test_icons_by_default_and_photos_one_click_away(drv, server):
+def test_photos_by_default_and_icons_one_click_away(drv, server):
+    """Ryan, 2026-12-11, shipping v5.0.0: "images default for now". Photos
+    first; a machine with no photo shows its drawing, never a blank slot."""
     from selenium.webdriver.common.by import By
     _open(drv, server.base, art=None)
     pics = drv.execute_script(PICS, "#inst-cards")
     assert len(pics) == server.count
-    assert _all_drawings(pics), pics
+    assert _photos_where_uploaded(pics), pics
+    assert pics["pensky-1"] == "/static/img/machines/generic.svg", "no photo: its drawing"
+    assert drv.execute_script(CHOSEN, "art-switch") == ["Photos"]
+    # every picture is drawn (a missing file would be a broken image)
+    assert _wait(lambda: drv.execute_script(
+        "return [...document.querySelectorAll('#inst-cards .mod-photo img')]"
+        ".every(i => i.complete && i.naturalWidth > 0)")), "a picture did not load"
+
+    drv.find_element(By.CSS_SELECTOR, '#art-switch [data-art="icon"]').click()
+    assert _wait(lambda: _all_drawings(drv.execute_script(PICS, "#inst-cards"))), \
+        drv.execute_script(PICS, "#inst-cards")
+    pics = drv.execute_script(PICS, "#inst-cards")
     assert pics["gc-1"] == "/static/img/machines/agilent-6890.svg", "the drawing is the machine"
     assert pics["optimpp-1"] == "/static/img/machines/optimpp.svg"
     assert drv.execute_script(CHOSEN, "art-switch") == ["Icons"]
-    # every drawing is drawn (a missing file would be a broken image)
-    assert _wait(lambda: drv.execute_script(
-        "return [...document.querySelectorAll('#inst-cards .mod-photo img')]"
-        ".every(i => i.complete && i.naturalWidth > 0)")), "a drawing did not load"
-
-    drv.find_element(By.CSS_SELECTOR, '#art-switch [data-art="photo"]').click()
-    assert _wait(lambda: _photos_where_uploaded(drv.execute_script(PICS, "#inst-cards"))), \
-        drv.execute_script(PICS, "#inst-cards")
-    assert drv.execute_script(CHOSEN, "art-switch") == ["Photos"]
 
     # kept across a reload, as the theme is
     drv.refresh()
     assert _wait(lambda: drv.execute_script("return document.querySelectorAll('#inst-cards .mod').length"))
-    assert _photos_where_uploaded(drv.execute_script(PICS, "#inst-cards"))
-    assert drv.execute_script(CHOSEN, "art-switch") == ["Photos"]
+    assert _all_drawings(drv.execute_script(PICS, "#inst-cards"))
+    assert drv.execute_script(CHOSEN, "art-switch") == ["Icons"]
 
     # the Fullscreen wall shows the same choice, and its own switch changes both
     drv.find_element(By.ID, "fs-open").click()
-    assert _wait(lambda: _photos_where_uploaded(drv.execute_script(PICS, "#wm-grid")))
-    assert drv.execute_script(CHOSEN, "wall-art-switch") == ["Photos"]
-    drv.find_element(By.CSS_SELECTOR, '#wall-art-switch [data-art="icon"]').click()
     assert _wait(lambda: _all_drawings(drv.execute_script(PICS, "#wm-grid")))
+    assert drv.execute_script(CHOSEN, "wall-art-switch") == ["Icons"]
+    drv.find_element(By.CSS_SELECTOR, '#wall-art-switch [data-art="photo"]').click()
+    assert _wait(lambda: _photos_where_uploaded(drv.execute_script(PICS, "#wm-grid")))
     drv.find_element(By.ID, "wm-exit").click()
-    assert _wait(lambda: _all_drawings(drv.execute_script(PICS, "#inst-cards")))
-    assert drv.execute_script(CHOSEN, "art-switch") == ["Icons"]
+    assert _wait(lambda: _photos_where_uploaded(drv.execute_script(PICS, "#inst-cards")))
+    assert drv.execute_script(CHOSEN, "art-switch") == ["Photos"]
 
 
 def test_the_switch_works_from_the_keyboard(drv, server):
@@ -250,14 +254,14 @@ def test_the_switch_works_from_the_keyboard(drv, server):
 
 
 def test_a_tv_is_set_from_its_address(drv, server):
-    """A wall has no mouse: /wall?art=photo sets it, and it stays set."""
-    _open(drv, server.base, "/wall?art=photo", size=(1920, 1080), art=None)
-    assert _wait(lambda: _photos_where_uploaded(drv.execute_script(PICS, "#wm-grid")))
-    assert drv.execute_script("return localStorage.getItem('lem.art')") == "photo"
-    drv.get(server.base + "/wall")
-    assert _wait(lambda: _photos_where_uploaded(drv.execute_script(PICS, "#wm-grid")))
-    drv.get(server.base + "/wall?art=icon")
+    """A wall has no mouse: /wall?art=icon sets it, and it stays set."""
+    _open(drv, server.base, "/wall?art=icon", size=(1920, 1080), art=None)
     assert _wait(lambda: _all_drawings(drv.execute_script(PICS, "#wm-grid")))
+    assert drv.execute_script("return localStorage.getItem('lem.art')") == "icon"
+    drv.get(server.base + "/wall")
+    assert _wait(lambda: _all_drawings(drv.execute_script(PICS, "#wm-grid")))
+    drv.get(server.base + "/wall?art=photo")
+    assert _wait(lambda: _photos_where_uploaded(drv.execute_script(PICS, "#wm-grid")))
 
 
 def test_the_maintenance_table_has_no_switch(drv, server):
